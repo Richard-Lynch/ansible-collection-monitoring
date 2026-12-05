@@ -53,10 +53,15 @@ roles/config_log_alerts/defaults/main.yml
 roles/config_log_alerts/meta/argument_specs.py
 roles/config_log_alerts/meta/argument_specs.yml
 roles/config_log_alerts/meta/main.yml
+roles/config_log_alerts/molecule/default/check_mode_cases.yml
 roles/config_log_alerts/molecule/default/converge.yml
 roles/config_log_alerts/molecule/default/molecule.yml
+roles/config_log_alerts/molecule/default/nested_case.yml
+roles/config_log_alerts/molecule/default/probe_install_pending.yml
 roles/config_log_alerts/molecule/default/verify.yml
+roles/config_log_alerts/tasks/_install_pending.yml
 roles/config_log_alerts/tasks/_resolve_defaults.yml
+roles/config_log_alerts/tasks/_writable_gate.yml
 roles/config_log_alerts/tasks/main.yml
 roles/config_log_backfill/README.md
 roles/config_log_backfill/defaults/main.yml

@@ -1,0 +1,16 @@
+---
+# Probe: the role's own install-pending decision, fed the container's file and the rendered one,
+# then the role's own writability gate, which consumes it.
+- name: Probe the install-pending decision
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Include the role's install-pending decision
+      ansible.builtin.include_tasks: "{{ role_tasks }}/_install_pending.yml"
+
+    - name: Report the decision
+      ansible.builtin.debug:
+        msg: "pending={{ _cla_install_pending | bool }}"
+
+    - name: Include the role's writability gate
+      ansible.builtin.include_tasks: "{{ role_tasks }}/_writable_gate.yml"

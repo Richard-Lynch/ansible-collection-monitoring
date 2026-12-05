@@ -1,0 +1,20 @@
+---
+# The writability gate. Expects `_cla_writable` (`test -w` in the container), `_cla_install_pending`
+# (_install_pending.yml) and `_cla_in_container`. It is a separate file so molecule runs this exact
+# gate under a real --check.
+- name: HARD GATE — a rule file the ruler cannot WRITE is silently rejected
+  ansible.builtin.assert:
+    that:
+      # Under --check a copy that is pending did not happen, so the file in the container is the
+      # OLD one (or none): the gate is deferred to a real run, and the pending copy is the drift.
+      - (_cla_install_pending | bool) or _cla_writable.rc == 0
+    fail_msg: >-
+      {{ _cla_in_container }} is not WRITABLE by the uid Loki runs as (10001). The ruler maps
+      (rewrites) rule files on every sync, so it will log
+      'unable to map rule files: permission denied' once a minute and this owner's rules will
+      never appear in /prometheus/api/v1/rules — while every other owner keeps working, so
+      the symptom is "my rule is missing" with no visible error.
+      The staged file is chowned to 10001:10001 before `docker cp`, which preserves ownership;
+      check that task. Note `docker exec <c> chown` CANNOT fix it after the fact — docker exec
+      runs as the image's own unprivileged user.
+    quiet: true

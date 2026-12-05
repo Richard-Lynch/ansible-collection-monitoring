@@ -123,3 +123,6 @@
       ansible.builtin.file:
         path: "{{ _tmp }}"
         state: absent
+
+- name: Verify - the install-pending decision under --check
+  ansible.builtin.import_playbook: check_mode_cases.yml
