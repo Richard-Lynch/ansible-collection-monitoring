@@ -9,6 +9,17 @@ All notable changes to this collection are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the collection
 uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.2] — 2026-12-05
+
+### Fixed
+
+- `config_log_alerts`: a `--check` run failed on a host whose rules matched. The LogQL validation queries, the ruler's rule list and the reads of the rule file in the container were skipped under `--check`; they now run, since each one only reads.
+- `config_log_alerts`: `--check` now reports a rule file it would copy as `changed`. The copy is a `docker cp` command, so `--check` skips it and nothing else reported the change. In that case the writability and ruler gates defer to a real run. A real run, and a `--check` run with nothing to copy, assert both gates as before.
+
+### Changed
+
+- `config_log_alerts`: the pending-copy decision and the writability gate moved to internal tasks files (`_install_pending.yml`, `_writable_gate.yml`). The molecule scenario runs them in a nested `ansible-playbook --check`, with cases that must fail and near-misses that must pass.
+
 ## [1.1.1] — 2026-11-07
 
 ### Fixed

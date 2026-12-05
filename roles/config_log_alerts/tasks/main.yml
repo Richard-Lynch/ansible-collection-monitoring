@@ -111,6 +111,7 @@
         return_content: true
         status_code: [200, 400, 404, 422, 500]
       register: _cla_checked
+      check_mode: false  # a GET query only reads; the assert below needs it under --check too
       changed_when: false
       loop: "{{ _cla_exprs }}"
       loop_control:
@@ -209,6 +210,7 @@
             return_content: true
             status_code: [200, 400]
           register: _cla_seen
+          check_mode: false  # a GET query only reads
           changed_when: false
           loop: "{{ _cla_probes | zip(_cla_exprs) | list }}"
           loop_control:
@@ -319,8 +321,13 @@
           - cat
           - "{{ _cla_in_container }}"
       register: _cla_existing
+      # Only reads (cat), so it runs under --check too: it is what says whether --check would copy.
+      check_mode: false  # guard-check: ignore CHECKMODEGATE-01 — `docker exec <c> cat <file>` only reads a file
       changed_when: false
       failed_when: false
+
+    - name: Decide whether the rule file is pending under --check
+      ansible.builtin.include_tasks: _install_pending.yml
 
     - name: Copy the rule file into the ruler's tenant directory
       # `--archive` (-a) is what makes `docker cp` PRESERVE the staged file's uid/gid. Without it
@@ -368,23 +375,13 @@
           - -w
           - "{{ _cla_in_container }}"
       register: _cla_writable
+      # Only tests a permission, so it runs under --check too.
+      check_mode: false  # guard-check: ignore CHECKMODEGATE-01 — `docker exec <c> test -w <file>` only tests a permission
       changed_when: false
       failed_when: false
 
-    - name: HARD GATE — a rule file the ruler cannot WRITE is silently rejected
-      ansible.builtin.assert:
-        that:
-          - _cla_writable.rc == 0
-        fail_msg: >-
-          {{ _cla_in_container }} is not WRITABLE by the uid Loki runs as (10001). The ruler maps
-          (rewrites) rule files on every sync, so it will log
-          'unable to map rule files: permission denied' once a minute and this owner's rules will
-          never appear in /prometheus/api/v1/rules — while every other owner keeps working, so
-          the symptom is "my rule is missing" with no visible error.
-          The staged file is chowned to 10001:10001 before `docker cp`, which preserves ownership;
-          check that task. Note `docker exec <c> chown` CANNOT fix it after the fact — docker exec
-          runs as the image's own unprivileged user.
-        quiet: true
+    - name: Gate on the rule file's writability
+      ansible.builtin.include_tasks: _writable_gate.yml
 
   always:
     - name: Remove the staged candidate from the host
@@ -568,6 +565,7 @@
         return_content: true
         status_code: [200, 404, 400]
       register: _cla_loaded
+      check_mode: false  # a GET only reads; the gate below needs it under --check too
       # The rules endpoint serves YAML, so this matches on the response TEXT rather than reading
       # `.json` — which `uri` never populates for a non-JSON content-type, and whose absence would
       # present as "the ruler loaded nothing".
@@ -589,8 +587,12 @@
       # reports green on its own, so `until:` with nothing checking afterwards is a silent guard.
       ansible.builtin.assert:
         that:
+          # Deferred under --check when the copy is pending: the ruler cannot hold what --check did
+          # not write. The ruler must still answer.
           - _cla_loaded.status == 200
-          - (config_log_alerts_owner ~ '.yml') in (_cla_loaded.content | default(''))
+          - >-
+            (_cla_install_pending | default(false) | bool)
+            or (config_log_alerts_owner ~ '.yml') in (_cla_loaded.content | default(''))
         fail_msg: >-
           The Loki ruler did not load '{{ config_log_alerts_owner }}.yml' (HTTP
           {{ _cla_loaded.status }}). The file was written to {{ _cla_in_container }} and its LogQL

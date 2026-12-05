@@ -1,0 +1,22 @@
+---
+# Whether this owner's rule file is pending under --check. Expects `_cla_existing` (the `cat` of
+# the file in the container, which runs under --check) and `_cla_content` (the rendered file).
+#
+# The copy is a `docker cp` command, so --check skips it and nothing would report the change. So
+# under --check a file that differs is reported here as `changed` (the drift), and the gates that
+# read the container or the ruler back defer to a real run, since neither can hold what --check
+# did not write. Outside --check, or when the file already matches, nothing is pending.
+- name: Decide whether the rule file is pending under --check
+  ansible.builtin.set_fact:
+    _cla_install_pending: >-
+      {{ (ansible_check_mode | bool)
+         and ((_cla_existing.stdout | default('') | trim) != (_cla_content | trim)) }}
+
+- name: Report the rule file --check would copy
+  ansible.builtin.debug:
+    msg: >-
+      --check: the rule file for owner '{{ config_log_alerts_owner }}' differs from the one in the
+      container (or is absent), so it would be copied; the writability and ruler gates are deferred
+      to a real run.
+  changed_when: true
+  when: _cla_install_pending | bool

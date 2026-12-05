@@ -1,0 +1,73 @@
+---
+# The install-pending decision and the writability gate under --check, in a nested ansible-playbook
+# so `--check` is the real flag. Only a --check run whose rendered file differs from the
+# container's is pending (and reported changed), and only then does the gate defer; a real run, or
+# a --check run with nothing to copy, always asserts the file is writable.
+- name: Verify - the install-pending decision under --check
+  hosts: localhost
+  gather_facts: false
+  vars:
+    case_dir: /tmp/molecule-config-log-alerts-check
+    probe: "{{ playbook_dir }}/probe_install_pending.yml"
+    base:
+      role_tasks: "{{ playbook_dir }}/../../tasks"
+      config_log_alerts_owner: probe
+      _cla_in_container: /loki/rules/fake/probe.yml
+      _cla_content: "groups:\n  - name: probe\n"
+    same: {_cla_existing: {stdout: "groups:\n  - name: probe\n"}}
+    differs: {_cla_existing: {stdout: "groups:\n  - name: older\n"}}
+    absent: {_cla_existing: {stdout: "", rc: 1}}
+    writable: {_cla_writable: {rc: 0}}
+    not_writable: {_cla_writable: {rc: 1}}
+    gate_fail: is not WRITABLE by the uid Loki runs as
+  tasks:
+    - name: Create the case directory
+      ansible.builtin.file:
+        path: "{{ case_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Run each case
+      ansible.builtin.include_tasks: nested_case.yml
+      loop_control:
+        loop_var: case
+        label: "{{ case.name }}"
+      loop:
+        # The defect's shape: --check would copy, so the container's file is not the new one yet.
+        - name: check-differs-not-writable
+          probe: "{{ probe }}"
+          check: true
+          pass: true
+          expect: pending=True
+          vars: "{{ base | combine(differs, not_writable) }}"
+        - name: check-absent-not-writable
+          probe: "{{ probe }}"
+          check: true
+          pass: true
+          expect: pending=True
+          vars: "{{ base | combine(absent, not_writable) }}"
+        # Near-miss: --check alone does not excuse a file already in place that the ruler cannot write.
+        - name: check-same-not-writable
+          probe: "{{ probe }}"
+          check: true
+          pass: false
+          expect: "{{ gate_fail }}"
+          vars: "{{ base | combine(same, not_writable) }}"
+        # Near-miss: a real run copied the file, so an unwritable one is a failure.
+        - name: real-differs-not-writable
+          probe: "{{ probe }}"
+          check: false
+          pass: false
+          expect: "{{ gate_fail }}"
+          vars: "{{ base | combine(differs, not_writable) }}"
+        - name: check-same-writable
+          probe: "{{ probe }}"
+          check: true
+          pass: true
+          expect: pending=False
+          vars: "{{ base | combine(same, writable) }}"
+
+    - name: Clean up the case directory
+      ansible.builtin.file:
+        path: "{{ case_dir }}"
+        state: absent
