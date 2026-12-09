@@ -9,6 +9,12 @@ All notable changes to this collection are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the collection
 uses [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] — 2026-12-09
+
+### Added
+
+- `service_alert_manager` option `alertmanager_severity_routes` (default `[]`): child routes to the `apprise` receiver, each with `matchers` and optional `group_wait`, `group_interval` and `repeat_interval`, placed after the discard routes. A timing an entry leaves out is inherited from the top-level route. For a per-severity repeat policy, such as a warning re-sent once a day while every other alert keeps the top-level repeat. The default renders the same file as before.
+
 ## [1.1.2] — 2026-12-05
 
 ### Fixed
