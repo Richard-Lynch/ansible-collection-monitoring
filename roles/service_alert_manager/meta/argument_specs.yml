@@ -49,6 +49,16 @@ argument_specs:
         type: list
         required: false
         elements: dict
+      alertmanager_severity_routes:
+        description:
+          - Child routes to the apprise receiver with their own timing, placed after
+          - the discard routes. Each a dict of `matchers` (Alertmanager matcher strings,
+          - ANDed) and optional `group_wait`, `group_interval`, `repeat_interval`; an
+          - unset timing is inherited from the top-level route. For a per-severity
+          - repeat policy (warning re-sent once a day). Empty means none.
+        type: list
+        required: false
+        elements: dict
       alertmanager_network:
         description:
           - Shared monitoring network.

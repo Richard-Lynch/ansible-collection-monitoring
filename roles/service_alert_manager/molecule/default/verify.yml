@@ -71,6 +71,34 @@
           # The catch-all is unchanged: everything else still reaches Apprise.
           - _d.route.receiver == 'apprise'
         fail_msg: "discard route did not render as configured: {{ _route }} / {{ _recv }}"
+    - name: No severity route when none are configured (the default render keeps two child routes)
+      ansible.builtin.assert:
+        that:
+          - _am.route.routes | length == 1
+          - "'apprise' not in (_am.route.routes | map(attribute='receiver') | list)"
+        fail_msg: "a severity route rendered although alertmanager_severity_routes is empty: {{ _am.route.routes }}"
+    - ansible.builtin.slurp: { src: "{{ render_dir }}/alertmanager.severity.yml" }
+      register: _sv
+    - name: A severity route notifies apprise on its own repeat, AFTER the discard route; the rest inherit
+      vars:
+        _s: "{{ _sv.content | b64decode | from_yaml }}"
+        _rcv: "{{ _s.route.routes | map(attribute='receiver') | list }}"
+        _warn: "{{ _s.route.routes | selectattr('receiver', 'equalto', 'apprise') | list }}"
+      ansible.builtin.assert:
+        that:
+          - _warn | length == 1
+          - _warn[0].matchers == ['severity = "warning"']
+          - _warn[0].repeat_interval == '24h'
+          - _warn[0].group_wait == '5m'
+          # Unset timing is NOT rendered, so it is inherited from the top-level route.
+          - "'group_interval' not in _warn[0]"
+          - not (_warn[0].continue | default(false))
+          # Order: Watchdog, then discard, then the severity route; a proof is still discarded.
+          - _rcv.index('discard') < _rcv.index('apprise')
+          # Everything else (critical included) falls through to the top level and its repeat.
+          - _s.route.receiver == 'apprise'
+          - _s.route.repeat_interval == '4h'
+        fail_msg: "severity route did not render as configured: {{ _s.route.routes }}"
     - name: The proof regex, anchored the way Alertmanager anchors it, catches proofs and only proofs
       vars:
         _re: '^(?:.+FiringProof|.+CanFire)$'

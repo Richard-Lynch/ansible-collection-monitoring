@@ -130,6 +130,22 @@ proves delivery by reading that endpoint keeps working; it just notifies nobody
 anchors regex matchers, so `.+FiringProof` does not catch the real rule a proof
 is named after; the molecule scenario asserts both directions.
 
+### Per-severity timing (`alertmanager_severity_routes`)
+
+Each entry (`matchers`, ANDed, plus any of `group_wait`, `group_interval`,
+`repeat_interval`) becomes a child route to the `apprise` receiver, after the
+discard routes, so a firing proof is still discarded first. A timing the entry
+leaves out is inherited from the top-level route. For example, a warning re-sent
+at most once a day while everything else, critical included, keeps the
+top-level `alertmanager_repeat_interval`:
+
+```yaml
+alertmanager_severity_routes:
+  - matchers: ['severity = "warning"']
+    group_wait: 5m
+    repeat_interval: 24h
+```
+
 ## Usage
 
 ```yaml
