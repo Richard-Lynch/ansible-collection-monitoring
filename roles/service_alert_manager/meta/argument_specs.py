@@ -49,6 +49,18 @@ argument_specs = ArgumentSpecs(
                         "alerts that exist to prove delivery (firing proofs). Empty means none.",
                     ],
                 ),
+                "alertmanager_severity_routes": OptionSpec(
+                    type="list",
+                    elements="dict",
+                    required=False,
+                    description=[
+                        "Child routes to the apprise receiver with their own timing, placed after",
+                        "the discard routes. Each a dict of `matchers` (Alertmanager matcher strings,",
+                        "ANDed) and optional `group_wait`, `group_interval`, `repeat_interval`; an",
+                        "unset timing is inherited from the top-level route. For a per-severity",
+                        "repeat policy (warning re-sent once a day). Empty means none.",
+                    ],
+                ),
                 "alertmanager_network": OptionSpec(
                     type="str",
                     required=False,

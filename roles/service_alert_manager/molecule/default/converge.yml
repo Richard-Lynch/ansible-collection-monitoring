@@ -24,6 +24,7 @@
     alertmanager_config_dir: /opt/alertmanager
     alertmanager_inhibit_rules: []
     alertmanager_discard_routes: []
+    alertmanager_severity_routes: []
     alertmanager_notification_footer: "To investigate: see the runbook."
     render_dir: /tmp/molecule-am
   tasks:
@@ -59,6 +60,19 @@
         alertmanager_discard_routes:
           - matchers: ['alertname =~ ".+FiringProof|.+CanFire"']
             reason: firing proofs
+    # With a severity route after a discard route (warning re-sent once a day).
+    - ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../files/config/alertmanager.yml.j2"
+        dest: "{{ render_dir }}/alertmanager.severity.yml"
+        mode: "0644"
+      vars:
+        alertmanager_discard_routes:
+          - matchers: ['alertname =~ ".+FiringProof|.+CanFire"']
+            reason: firing proofs
+        alertmanager_severity_routes:
+          - matchers: ['severity = "warning"']
+            group_wait: 5m
+            repeat_interval: 24h
     - ansible.builtin.template:
         src: "{{ playbook_dir }}/../../files/docker-compose.yml.j2"
         dest: "{{ render_dir }}/docker-compose.bound.yml"

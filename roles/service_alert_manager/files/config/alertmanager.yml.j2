@@ -32,6 +32,15 @@ route:
       matchers: {{ _d.matchers | to_json }}
       continue: false
 {% endfor %}
+{% for _s in alertmanager_severity_routes %}
+    # Notifies through apprise on its own timing (anything unset is inherited from the top level).
+    - receiver: apprise
+      matchers: {{ _s.matchers | to_json }}
+{% for _k in ['group_wait', 'group_interval', 'repeat_interval'] if _s[_k] is defined %}
+      {{ _k }}: {{ _s[_k] }}
+{% endfor %}
+      continue: false
+{% endfor %}
 
 {% if alertmanager_inhibit_rules | length > 0 %}
 # Inhibition: while a SOURCE alert fires, matching TARGET alerts are suppressed (not lost — they
