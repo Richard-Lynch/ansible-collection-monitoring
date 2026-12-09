@@ -49,7 +49,7 @@ or pin it in `requirements.yml`:
 ```yaml
 collections:
   - name: richard_lynch.monitoring
-    version: "1.0.5"
+    version: "1.2.0"
 ```
 
 Requires ansible-core >=2.19.0.
