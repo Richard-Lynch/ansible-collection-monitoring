@@ -22,5 +22,79 @@
         fail_msg: "alloy targets missing a loki/prometheus URL or external label."
         success_msg: "alloy targets OK — loki push + prom remote-write + labels."
 
+    # --- credential redaction in front of the Loki sinks --------------------------------------
+    # Every log source forwards to loki.process.redact_<sink>; a component that forwards anywhere
+    # else, or a sink with no redaction in front of it, ships credentials to Loki.
+    - name: Each Loki sink has its redaction component in front of it
+      ansible.builtin.assert:
+        that:
+          - "targets is search('loki[.]process \"redact_default\" \\{\\s*forward_to = \\[loki[.]write[.]default[.]receiver\\]')"
+          - "targets is search('loki[.]process \"redact_docker\" \\{\\s*forward_to = \\[loki[.]write[.]docker[.]receiver\\]')"
+        fail_msg: "a loki.process redact_* component is missing or does not forward to its sink."
+
+    # The expression is read from the RENDERED file and decoded as the Alloy string it is (Alloy's
+    # string escapes for backslash and quote are JSON's), then run against synthetic lines.
+    # stage.replace replaces exactly the capture groups of every match and leaves a line with no
+    # match untouched, so "every fake value lies inside a capture, one capture per value" is "the
+    # line ships with those values rewritten". A capture may run past the value (a nested URL's
+    # tail): over-redaction is accepted, a leaked tail is not. Python's re and Alloy's RE2 agree on
+    # this pattern's syntax.
+    - name: Read the redaction expression back from the rendered file
+      ansible.builtin.set_fact:
+        _redact_exprs: "{{ targets | regex_findall('expression = (\".*\")') | map('from_json') | unique | list }}"
+
+    - name: One expression is rendered, identical in both components
+      ansible.builtin.assert:
+        that:
+          - _redact_exprs | length == 1
+          - (targets | regex_findall('expression = ') | length) == 2
+        fail_msg: "expected the same redaction expression in both components: {{ _redact_exprs }}"
+
+    - name: Each synthetic line has every fake value captured, and an ordinary line nothing
+      vars:
+        _caps: "{{ item.line | regex_findall(_redact_exprs[0]) }}"
+      ansible.builtin.assert:
+        that:
+          - _caps | length == item.secrets | length
+          - item.secrets | reject('in', _caps | join(' ')) | list | length == 0
+        fail_msg: "{{ item.name }}: captured {{ _caps }}, expected to cover {{ item.secrets }}."
+        quiet: true
+      loop:
+        - name: plain query parameter
+          line: 'GET /api/v1/search?apikey=FAKEKEYaaaa1111&t=search HTTP/1.1'
+          secrets: [FAKEKEYaaaa1111]
+        - name: mixed-case name, value ends at whitespace
+          line: 'Fetching http://indexer.example.test/api?ApiKey=FAKEKEYbbbb2222 failed'
+          secrets: [FAKEKEYbbbb2222]
+        - name: api_key, JSON log escaping the ampersand
+          line: '{"RequestPath":"/feed?api_key=FAKEKEYcccc3333\u0026t=1","status":200}'
+          secrets: [FAKEKEYcccc3333]
+        - name: URL-encoded, nested in another URL
+          line: 'redirect=http%3A%2F%2Fh.example.test%2Fx%3Fapikey%3DFAKEKEYdddd4444%26t%3D1'
+          secrets: [FAKEKEYdddd4444]
+        - name: URL-encoded value containing an encoded character
+          line: 'next=%2Fx%3Fapikey%3DFAKEKEYgggg%252Bhhhh7777%26t%3D1 status=200'
+          secrets: ['FAKEKEYgggg%252Bhhhh7777']
+        - name: two parameters in one line, hyphenated name, quoted
+          line: "a?apikey=FAKEKEYeeee5555&b 'API-KEY=FAKEKEYffff6666'"
+          secrets: [FAKEKEYeeee5555, FAKEKEYffff6666]
+        - name: logfmt, double-quoted value
+          line: 'level=info apikey="FAKEKEYiiii8888" msg=fetch'
+          secrets: [FAKEKEYiiii8888]
+        - name: single-quoted value
+          line: "api_key='FAKEKEYjjjj9999'"
+          secrets: [FAKEKEYjjjj9999]
+        - name: logfmt quoted inside a JSON message
+          line: '{"msg":"apikey=\"FAKEKEYkkkk0000\" sent"}'
+          secrets: [FAKEKEYkkkk0000]
+        - name: spaces round the equals sign
+          line: 'config apikey = FAKEKEYllll1212 loaded'
+          secrets: [FAKEKEYllll1212]
+        - name: an ordinary line with key-like parameters is left alone
+          line: 'GET /api/v3/series?page=1&sortKey=title&monkey=3&apikeys HTTP/1.1'
+          secrets: []
+      loop_control:
+        label: "{{ item.name }}"
+
     - name: Clean up
       ansible.builtin.file: { path: "{{ render_dir }}", state: absent }

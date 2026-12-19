@@ -27,8 +27,8 @@ file in it. `service_alloy` already runs the agent from drop-ins, so one file pe
 mechanism.
 
 **Component ids are one global namespace across all of those files.** They reference each other
-freely — `logs_system.alloy` forwards to `loki.write.default`, which is declared in a different
-file. Two owners declaring the same id fails the config load for the **whole agent**, not just one
+freely — the baseline forwards to `loki.process.redact_default`, which `service_alloy` declares
+in `targets.alloy`. Two owners declaring the same id fails the config load for the **whole agent**, not just one
 file. Every component this role writes is therefore prefixed with the owner name, and hyphens are
 translated to underscores because Alloy ids are identifiers (`app-stack` → `app_stack_*`).
 
@@ -65,8 +65,20 @@ far more, and a role that accepted arbitrary config would be a templating engine
 validate what it emitted. File tailing is what application plays actually need; anything beyond it
 belongs in `service_alloy`, which owns the agent itself.
 
-It also reuses the existing `loki.write.default` sink rather than declaring a writer per owner —
-a second writer would duplicate the connection and the `external_labels` attached to it.
+It also reuses the existing sink rather than declaring a writer per owner — a second writer would
+duplicate the connection and the `external_labels` attached to it. Every source forwards to
+`service_alloy`'s `loki.process "redact_default"` (container logs: `"redact_docker"`), the
+credential redaction in front of each Loki writer, never to a `loki.write` directly.
+
+**A drop-in that forwards to an undeclared `loki.process` is refused before anything is written.**
+The reference crosses files, `alloy fmt` checks one file, and an undeclared reference fails the
+whole agent's config load. Converge `service_alloy` on the host first (a play running both roles
+does). Under `--check` the role warns instead, since `service_alloy`'s template is not written
+either.
+
+Both entrypoints also **warn when another drop-in still forwards straight to a `loki.write`** (one
+rendered before the redaction stage existed). Its lines ship unredacted until the play that owns it
+runs again; the warning names the file.
 
 ## What it guarantees
 
@@ -99,7 +111,7 @@ See `meta/argument_specs.py` — the source of truth. `defaults/main.yml` and
 | `config_logs_sources` | `[]` | `[{name, paths[], labels{}}]`. Required when `state=present`. |
 | `config_logs_state` | `present` | `absent` removes this owner's drop-in. |
 | `config_logs_dir` | `/etc/alloy/config.alloy.d` | Alloy's `CONFIG_FILE` directory on the shipping host. |
-| `config_logs_forward_to` | `loki.write.default.receiver` | The Loki sink `service_alloy` declares. |
+| `config_logs_forward_to` | `loki.process.redact_default.receiver` | The redaction stage `service_alloy` declares in front of its default Loki sink. |
 | `config_logs_restart` | `true` | Restart Alloy on change. Set `false` to batch several owners into one restart — this also disables the read-back, since an unrestarted agent has not read the file. |
 | `config_logs_validate` | `true` | `alloy fmt` before installing. |
 

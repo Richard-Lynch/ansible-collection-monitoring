@@ -32,6 +32,26 @@
       ansible.builtin.include_vars:
         file: "{{ playbook_dir }}/../../defaults/main.yml"
 
+    - name: Make the Alloy config dir
+      ansible.builtin.file:
+        path: "{{ _tmp }}/alloy.d"
+        state: directory
+        mode: "0755"
+
+    # The role refuses to install a drop-in forwarding to a loki.process no file declares. The
+    # declarations are service_alloy's, so its REAL targets template is rendered here: a rename on
+    # either side fails this scenario instead of the agent's config load on a host.
+    - name: Render service_alloy's targets.alloy (declares the redact_* components)
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../../service_alloy/templates/targets.alloy.j2"
+        dest: "{{ _tmp }}/alloy.d/targets.alloy"
+        mode: "0644"
+      vars:
+        config:
+          loki_url: "http://localhost:3100"
+          prometheus_url: "http://localhost:9090"
+          platform: "vm"
+
     # --- 1. an owner whose name contains a hyphen -------------------------------------------------
     - name: Register log shipping for a first owner
       # include_role, not a hand-rolled copy of the role's logic: a scenario that re-derives the
@@ -186,6 +206,17 @@
             _dupes_failed: true
 
     # --- 5. the DEFAULT entrypoint (the baseline every host ships) --------------------------------
+    - name: Plant a drop-in rendered before the redaction stage existed
+      # Another owner's file, forwarding straight to a sink: the baseline run must name it.
+      ansible.builtin.copy:
+        dest: "{{ _tmp }}/alloy.d/logs_legacy.alloy"
+        mode: "0644"
+        content: |
+          loki.source.file "legacy_app" {
+            targets    = []
+            forward_to = [loki.write.default.receiver]
+          }
+
     - name: Install the baseline via the default entrypoint
       ansible.builtin.include_role:
         name: config_logs
@@ -195,6 +226,37 @@
         config_logs_validate: false
         config_logs_restart: false
         config_logs_docker: true
+
+    - name: Keep what the baseline run found bypassing the redaction stage
+      ansible.builtin.set_fact:
+        _bypass_found: "{{ _cl_bypassing.files | map(attribute='path') | map('basename') | list }}"
+
+    - name: Remove the planted drop-in
+      ansible.builtin.file:
+        path: "{{ _tmp }}/alloy.d/logs_legacy.alloy"
+        state: absent
+
+    - name: An owner forward target of an unrecognised shape is rejected
+      block:
+        - name: Attempt a forward target the declaration check cannot parse
+          ansible.builtin.include_role:
+            name: config_logs
+          vars:
+            config_logs_owner: badshape
+            config_logs_dir: "{{ _tmp }}/alloy.d"
+            config_logs_validate: false
+            config_logs_restart: false
+            config_logs_forward_to: "loki.relabel.x.receiver"
+            config_logs_sources:
+              - name: app
+                paths: ["/var/log/badshape.log"]
+        - name: The shape guard did NOT fire
+          ansible.builtin.set_fact:
+            _badshape_failed: false
+      rescue:
+        - name: The shape guard fired, as required
+          ansible.builtin.set_fact:
+            _badshape_failed: true
 
     - name: A baseline shipping NOTHING is rejected
       # All three sources off writes a drop-in with no components: Alloy loads it happily and the
@@ -219,6 +281,62 @@
           ansible.builtin.set_fact:
             _baseline_empty_failed: true
 
+    - name: An owner forwarding to an undeclared loki.process is rejected
+      # Installing it would fail the whole agent's config load: Alloy shares one component
+      # namespace across the directory, and `alloy fmt` checks a single file.
+      block:
+        - name: Attempt to forward to a component no file declares
+          ansible.builtin.include_role:
+            name: config_logs
+          vars:
+            config_logs_owner: undeclared
+            config_logs_dir: "{{ _tmp }}/alloy.d"
+            config_logs_validate: false
+            config_logs_restart: false
+            config_logs_forward_to: loki.process.nonexistent.receiver
+            config_logs_sources:
+              - name: app
+                paths: ["/var/log/undeclared.log"]
+        - name: The undeclared-component guard did NOT fire
+          ansible.builtin.set_fact:
+            _undeclared_failed: false
+      rescue:
+        - name: The undeclared-component guard fired, as required
+          ansible.builtin.set_fact:
+            _undeclared_failed: true
+
+    - name: Make a config dir with no targets.alloy
+      ansible.builtin.file:
+        path: "{{ _tmp }}/bare.d"
+        state: directory
+        mode: "0755"
+
+    - name: A baseline on a host whose service_alloy declares no redaction is rejected
+      block:
+        - name: Attempt the baseline where redact_* is declared nowhere
+          ansible.builtin.include_role:
+            name: config_logs
+            tasks_from: default
+          vars:
+            config_logs_dir: "{{ _tmp }}/bare.d"
+            config_logs_validate: false
+            config_logs_restart: false
+        - name: The baseline undeclared-component guard did NOT fire
+          ansible.builtin.set_fact:
+            _baseline_undeclared_failed: false
+      rescue:
+        - name: The baseline undeclared-component guard fired, as required
+          ansible.builtin.set_fact:
+            _baseline_undeclared_failed: true
+
+    - name: Look for files the rejected runs left behind
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - "{{ _tmp }}/alloy.d/logs_undeclared.alloy"
+        - "{{ _tmp }}/bare.d/logs_baseline.alloy"
+      register: _rejected_left
+
     - name: Hand the results to verify.yml
       # set_fact does not cross molecule's converge/verify playbook boundary; a file does.
       ansible.builtin.copy:
@@ -232,4 +350,9 @@
                'pathless_failed': _pathless_failed,
                'dupes_failed': _dupes_failed,
                'baseline_empty_failed': _baseline_empty_failed,
+               'undeclared_failed': _undeclared_failed,
+               'badshape_failed': _badshape_failed,
+               'bypass_found': _bypass_found,
+               'baseline_undeclared_failed': _baseline_undeclared_failed,
+               'rejected_left': _rejected_left.results | selectattr('stat.exists') | map(attribute='item') | list,
              } | to_nice_json }}

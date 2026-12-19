@@ -79,13 +79,15 @@
           - "a is search('loki.source.file \"app_stack_sabnzbd\" \\{[^}]*tail_from_end = true')"
         fail_msg: "tail_from_end missing from sabnzbd's reader, or set on another source."
 
-    - name: It forwards to the shared Loki sink
-      # Reusing loki.write.default rather than declaring a writer per owner, which would duplicate
-      # the connection and the external_labels attached to it.
+    - name: It forwards to the redaction stage in front of the shared Loki sink
+      # service_alloy's loki.process "redact_default", which forwards to loki.write.default: the
+      # owner's lines are redacted before they ship, and no writer is declared per owner (that
+      # would duplicate the connection and the external_labels attached to it).
       ansible.builtin.assert:
         that:
-          - "'forward_to = [loki.write.default.receiver]' in a"
-        fail_msg: "the drop-in does not forward to the shared Loki sink."
+          - "'forward_to = [loki.process.redact_default.receiver]' in a"
+          - "'loki.write.' not in a"
+        fail_msg: "the drop-in does not forward to the redaction stage, or bypasses it to a sink."
 
     - name: The file records its owner
       ansible.builtin.assert:
@@ -176,6 +178,34 @@
           - '''local.file_match "systemlogs"'' in (_base.content | b64decode)'
           - '''loki.source.docker "default"'' in (_base.content | b64decode)'
         fail_msg: "the baseline drop-in is missing one of journal / system / docker."
+
+    - name: Every baseline source forwards through the redaction stage, none straight to a sink
+      ansible.builtin.assert:
+        that:
+          - (_base.content | b64decode | regex_findall('forward_to += \\[loki[.]process[.]redact_default[.]receiver\\]') | length) == 2
+          - (_base.content | b64decode | regex_findall('forward_to = \\[loki[.]process[.]redact_docker[.]receiver\\]') | length) == 1
+          - "'loki.write.' not in (_base.content | b64decode | regex_replace('//[^\\n]*', ''))"
+        fail_msg: "a baseline source bypasses the redaction stage."
+
+    - name: The undeclared-component guards fired and installed nothing
+      ansible.builtin.assert:
+        that:
+          - results.undeclared_failed
+          - results.baseline_undeclared_failed
+          - results.badshape_failed
+          - results.rejected_left | length == 0
+        fail_msg: >-
+          A drop-in forwarding to an undeclared loki.process was accepted
+          (owner={{ results.undeclared_failed }}, baseline={{ results.baseline_undeclared_failed }},
+          files left={{ results.rejected_left }}). It would fail the whole agent's config load.
+
+    - name: The baseline named the other drop-in that bypasses the redaction stage, and only it
+      # targets.alloy references loki.write legitimately and is excluded; app-stack and web-app
+      # forward through redact_default.
+      ansible.builtin.assert:
+        that:
+          - results.bypass_found == ['logs_legacy.alloy']
+        fail_msg: "bypassing drop-ins found: {{ results.bypass_found }}; expected only logs_legacy.alloy."
 
     - name: The journal service_name relabel survived the move
       # LOAD-BEARING. Without it every journal stream inherits the COMPONENT name as service_name,

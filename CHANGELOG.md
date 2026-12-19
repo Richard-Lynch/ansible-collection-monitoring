@@ -9,6 +9,19 @@ All notable changes to this collection are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the collection
 uses [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] — 2026-12-19
+
+### Security
+
+- `service_alloy`: log lines are redacted before they ship. `targets.alloy` declares a `loki.process "redact_default"` and `"redact_docker"` in front of the two Loki writers, each rewriting the value of an `apikey=`, `api_key=` or `api-key=` parameter to `REDACTED`, every match in the line: any case, `=` or `%3D`, optional spaces round it, and an optional opening quote (logfmt `apikey="v"`). A URL logged with its API key in the query string otherwise stores the key in Loki. Only sources that forward through these components are redacted: a drop-in rendered by an earlier version keeps forwarding to the writer until the play that owns it runs again, so converge every play that installs a drop-in (the baseline and each owner).
+
+### Changed
+
+- `config_logs`: the baseline sources forward to `loki.process.redact_default` / `redact_docker` instead of the `loki.write` sinks, and `config_logs_forward_to` defaults to `loki.process.redact_default.receiver`. Converge `service_alloy` 1.4.0 on a host before (or in the same play as) `config_logs` 1.4.0.
+- `config_logs`: both entrypoints refuse to install a drop-in that forwards to a `loki.process` no `*.alloy` file in `config_logs_dir` declares, since that fails the whole agent's config load and `alloy fmt` cannot see it. Under `--check` they warn instead.
+- `config_logs`: `config_logs_forward_to` must be one `loki.process.<id>.receiver` or `loki.write.<id>.receiver`; and both entrypoints warn, naming the files, when another drop-in in `config_logs_dir` still forwards straight to a `loki.write`.
+- Rolling back: put `config_logs` back to an earlier version (or remove its 1.4.0 drop-ins) before `service_alloy`. An older `targets.alloy` declares no `redact_*`, and a drop-in that forwards to one fails the whole agent's config load.
+
 ## [1.3.0] — 2026-12-19
 
 ### Added
