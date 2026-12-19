@@ -206,6 +206,17 @@
             _dupes_failed: true
 
     # --- 5. the DEFAULT entrypoint (the baseline every host ships) --------------------------------
+    - name: Plant a drop-in rendered before the redaction stage existed
+      # Another owner's file, forwarding straight to a sink: the baseline run must name it.
+      ansible.builtin.copy:
+        dest: "{{ _tmp }}/alloy.d/logs_legacy.alloy"
+        mode: "0644"
+        content: |
+          loki.source.file "legacy_app" {
+            targets    = []
+            forward_to = [loki.write.default.receiver]
+          }
+
     - name: Install the baseline via the default entrypoint
       ansible.builtin.include_role:
         name: config_logs
@@ -215,6 +226,37 @@
         config_logs_validate: false
         config_logs_restart: false
         config_logs_docker: true
+
+    - name: Keep what the baseline run found bypassing the redaction stage
+      ansible.builtin.set_fact:
+        _bypass_found: "{{ _cl_bypassing.files | map(attribute='path') | map('basename') | list }}"
+
+    - name: Remove the planted drop-in
+      ansible.builtin.file:
+        path: "{{ _tmp }}/alloy.d/logs_legacy.alloy"
+        state: absent
+
+    - name: An owner forward target of an unrecognised shape is rejected
+      block:
+        - name: Attempt a forward target the declaration check cannot parse
+          ansible.builtin.include_role:
+            name: config_logs
+          vars:
+            config_logs_owner: badshape
+            config_logs_dir: "{{ _tmp }}/alloy.d"
+            config_logs_validate: false
+            config_logs_restart: false
+            config_logs_forward_to: "loki.relabel.x.receiver"
+            config_logs_sources:
+              - name: app
+                paths: ["/var/log/badshape.log"]
+        - name: The shape guard did NOT fire
+          ansible.builtin.set_fact:
+            _badshape_failed: false
+      rescue:
+        - name: The shape guard fired, as required
+          ansible.builtin.set_fact:
+            _badshape_failed: true
 
     - name: A baseline shipping NOTHING is rejected
       # All three sources off writes a drop-in with no components: Alloy loads it happily and the
@@ -309,6 +351,8 @@
                'dupes_failed': _dupes_failed,
                'baseline_empty_failed': _baseline_empty_failed,
                'undeclared_failed': _undeclared_failed,
+               'badshape_failed': _badshape_failed,
+               'bypass_found': _bypass_found,
                'baseline_undeclared_failed': _baseline_undeclared_failed,
                'rejected_left': _rejected_left.results | selectattr('stat.exists') | map(attribute='item') | list,
              } | to_nice_json }}

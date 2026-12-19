@@ -1,7 +1,9 @@
 ---
 # Refuse to install a drop-in that forwards to a loki.process component nothing declares.
 #
-# Input: _cl_need_processors, the loki.process ids the drop-in about to be installed forwards to.
+# Inputs: _cl_need_processors, the loki.process ids the drop-in about to be installed forwards to;
+# _cl_own_files, the file names this run installs or retires (each is about to be replaced or
+# removed, so it is not judged).
 #
 # WHY THIS EXISTS. Sources forward to service_alloy's loki.process "redact_*" components (the
 # credential redaction in front of each Loki sink), which live in a DIFFERENT file: targets.alloy.
@@ -53,3 +55,23 @@
   when:
     - ansible_check_mode
     - _cl_proc_missing | length > 0
+
+# A drop-in another play installed keeps whatever forward_to it was rendered with until THAT play
+# runs again. One rendered before the redaction stages existed forwards to a loki.write directly,
+# so its lines ship unredacted while this host otherwise looks done. Name them, so the owning play
+# is converged too. A warning, not a failure: this run cannot re-render another owner's file, and
+# failing here would block the baseline on every host until each owner's play had run.
+- name: Find other drop-ins that forward straight to a Loki sink
+  ansible.builtin.find:
+    paths: "{{ config_logs_dir }}"
+    patterns: "*.alloy"
+    excludes: "{{ ['targets.alloy'] + _cl_own_files }}"
+    contains: '\s*forward_to\s*=\s*\[.*loki\.write\.'
+  register: _cl_bypassing
+
+- name: Warn about drop-ins that bypass the redaction stage
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: {{ _cl_bypassing.files | map(attribute='path') | list }} forward straight to a
+      loki.write sink, so their lines ship unredacted. Converge the play that owns each one.
+  when: _cl_bypassing.matched | default(0) > 0

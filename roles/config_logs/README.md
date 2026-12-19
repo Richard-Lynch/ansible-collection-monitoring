@@ -76,6 +76,10 @@ whole agent's config load. Converge `service_alloy` on the host first (a play ru
 does). Under `--check` the role warns instead, since `service_alloy`'s template is not written
 either.
 
+Both entrypoints also **warn when another drop-in still forwards straight to a `loki.write`** (one
+rendered before the redaction stage existed). Its lines ship unredacted until the play that owns it
+runs again; the warning names the file.
+
 ## What it guarantees
 
 - **Validates before installing.** The drop-in is rendered to a scratch path outside the config

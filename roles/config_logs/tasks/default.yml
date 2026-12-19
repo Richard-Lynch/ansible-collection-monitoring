@@ -41,6 +41,8 @@
     _cl_need_processors: >-
       {{ (['redact_default'] if ((config_logs_journal | bool) or (config_logs_system | bool)) else [])
          + (['redact_docker'] if (config_logs_docker | bool) else []) }}
+    # The baseline's own file, and the three older drop-ins it removes below.
+    _cl_own_files: [logs_baseline.alloy, logs_journal.alloy, logs_system.alloy, logs_docker.alloy]
 
 # --- validate BEFORE installing -----------------------------------------------------------------
 # A syntax error in ANY file in this directory fails the WHOLE agent's config load, so a bad

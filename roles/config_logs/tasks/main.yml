@@ -63,6 +63,17 @@
     mode: "0755"
   when: config_logs_state == 'present'
 
+- name: Refuse a forward target of an unrecognised shape
+  # The check below derives what must be declared from this value. A shape it does not recognise
+  # (a list, another component type, stray whitespace) would require nothing and pass vacuously.
+  ansible.builtin.assert:
+    that:
+      - config_logs_forward_to is match('^loki[.](process|write)[.][A-Za-z0-9_]+[.]receiver$')
+    fail_msg: >-
+      config_logs_forward_to must be one loki.process.<id>.receiver or loki.write.<id>.receiver
+      (got '{{ config_logs_forward_to }}'). A loki.write target bypasses credential redaction.
+  when: config_logs_state == 'present'
+
 - name: Require the component this drop-in forwards to
   # config_logs_forward_to defaults to service_alloy's loki.process "redact_default", declared in
   # another file. See _require_processors.yml. A loki.write target needs no check here: it is the
@@ -71,6 +82,7 @@
   vars:
     _cl_need_processors: >-
       {{ config_logs_forward_to | regex_findall('^loki[.]process[.]([A-Za-z0-9_]+)[.]receiver$') }}
+    _cl_own_files: ["logs_{{ config_logs_owner }}.alloy"]
   when: config_logs_state == 'present'
 
 # --- validate BEFORE installing -----------------------------------------------------------------

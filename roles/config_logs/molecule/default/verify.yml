@@ -192,11 +192,20 @@
         that:
           - results.undeclared_failed
           - results.baseline_undeclared_failed
+          - results.badshape_failed
           - results.rejected_left | length == 0
         fail_msg: >-
           A drop-in forwarding to an undeclared loki.process was accepted
           (owner={{ results.undeclared_failed }}, baseline={{ results.baseline_undeclared_failed }},
           files left={{ results.rejected_left }}). It would fail the whole agent's config load.
+
+    - name: The baseline named the other drop-in that bypasses the redaction stage, and only it
+      # targets.alloy references loki.write legitimately and is excluded; app-stack and web-app
+      # forward through redact_default.
+      ansible.builtin.assert:
+        that:
+          - results.bypass_found == ['logs_legacy.alloy']
+        fail_msg: "bypassing drop-ins found: {{ results.bypass_found }}; expected only logs_legacy.alloy."
 
     - name: The journal service_name relabel survived the move
       # LOAD-BEARING. Without it every journal stream inherits the COMPONENT name as service_name,
