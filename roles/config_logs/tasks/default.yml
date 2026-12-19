@@ -33,6 +33,15 @@
     state: directory
     mode: "0755"
 
+- name: Require the redaction components the baseline forwards to
+  # Journal and /var/log forward to loki.process "redact_default", container logs to
+  # "redact_docker"; service_alloy declares both in targets.alloy. See _require_processors.yml.
+  ansible.builtin.include_tasks: _require_processors.yml
+  vars:
+    _cl_need_processors: >-
+      {{ (['redact_default'] if ((config_logs_journal | bool) or (config_logs_system | bool)) else [])
+         + (['redact_docker'] if (config_logs_docker | bool) else []) }}
+
 # --- validate BEFORE installing -----------------------------------------------------------------
 # A syntax error in ANY file in this directory fails the WHOLE agent's config load, so a bad
 # baseline takes down this host's metrics and logs together. Validated against a scratch copy

@@ -1,3 +1,34 @@
+// --- credential redaction, in front of both Loki sinks ------------------------------------------
+//
+// Every log source forwards to loki.process.redact_default / loki.process.redact_docker, never to
+// a loki.write directly, so a line is redacted before it leaves the host whichever source read it.
+// A URL logged with its API key as a query parameter (an application logging an outbound URL, a
+// proxy's access log) otherwise puts the key into Loki, readable by anyone who can query it.
+//
+// Each stage rewrites only the VALUE, so `apikey=<value>` ships as `apikey=REDACTED`:
+//   - the parameter name in any case (`apikey`, `apiKey`, `ApiKey`, `api_key`, `api-key`);
+//   - the plain form, where the value ends at `&`, whitespace, a quote, a backslash (a JSON log
+//     escapes `&` as `\u0026`) or `#`;
+//   - the URL-encoded form (`apikey%3D<value>`, a URL nested inside another), where the value also
+//     ends at `%` (the next `%26`).
+// stage.replace replaces every match in the line, not only the first.
+{% for _sink in ['default', 'docker'] %}
+
+loki.process "redact_{{ _sink }}" {
+  forward_to = [loki.write.{{ _sink }}.receiver]
+
+  stage.replace {
+    expression = "(?i)api[_-]?key=([^&\\s\"'\\\\#]+)"
+    replace    = "REDACTED"
+  }
+
+  stage.replace {
+    expression = "(?i)api[_-]?key%3d([^&\\s\"'\\\\#%]+)"
+    replace    = "REDACTED"
+  }
+}
+{% endfor %}
+
 loki.write "default" {
 	endpoint {
 		url = "{{ config.loki_url }}/loki/api/v1/push"

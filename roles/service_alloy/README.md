@@ -15,6 +15,11 @@ it installs the verified upstream release binary instead of a package.
 - **Targets** (`targets.alloy.j2`): remote-writes to `{{ alloy_config.prometheus_url }}/api/v1/write`
   and pushes logs to `{{ alloy_config.loki_url }}/loki/api/v1/push`, stamping external labels
   (platform, hostname, os, arch, version; parent hostname for VMs).
+- **Credential redaction** (`targets.alloy.j2`): a `loki.process "redact_default"` and
+  `"redact_docker"` in front of the two Loki writers. Every log source forwards to one of them, so
+  an `apikey=` / `api_key=` / `api-key=` query-parameter value (any case, plain or URL-encoded)
+  ships as `REDACTED`. The molecule scenario runs the rendered expressions against synthetic
+  lines, including an ordinary line that must be left alone.
 
 ## Inputs
 

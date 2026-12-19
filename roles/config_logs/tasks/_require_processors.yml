@@ -1,0 +1,55 @@
+---
+# Refuse to install a drop-in that forwards to a loki.process component nothing declares.
+#
+# Input: _cl_need_processors, the loki.process ids the drop-in about to be installed forwards to.
+#
+# WHY THIS EXISTS. Sources forward to service_alloy's loki.process "redact_*" components (the
+# credential redaction in front of each Loki sink), which live in a DIFFERENT file: targets.alloy.
+# Alloy loads every *.alloy in the directory into one component namespace, so a reference to a
+# component no file declares fails the config load of the WHOLE agent, taking the host's metrics
+# down with its logs. `alloy fmt` checks one file and cannot see it. That happens when this role
+# runs on a host whose service_alloy has not been converged to a version that declares the
+# component, so this checks the directory before anything is written.
+#
+# Under --check, service_alloy's template is not written either, so on the first converge of a
+# release that adds the component the declaration is legitimately absent: check mode warns and a
+# real run fails.
+- name: Find the declaration of each loki.process this drop-in forwards to
+  ansible.builtin.find:
+    paths: "{{ config_logs_dir }}"
+    patterns: "*.alloy"
+    # find matches `contains` against each line with re.match, so it is anchored at the line
+    # start. The id is [A-Za-z0-9_] by construction (an Alloy identifier), so no escaping is needed.
+    contains: 'loki\.process "{{ _cl_proc }}" \{'
+  loop: "{{ _cl_need_processors }}"
+  loop_control:
+    loop_var: _cl_proc
+  register: _cl_proc_found
+
+- name: Work out which are declared nowhere
+  ansible.builtin.set_fact:
+    _cl_proc_missing: >-
+      {{ _cl_proc_found.results | selectattr('matched', 'equalto', 0)
+         | map(attribute='_cl_proc') | list }}
+
+- name: Refuse to install a drop-in that forwards to an undeclared component
+  ansible.builtin.assert:
+    that:
+      - _cl_proc_found.results | length == _cl_need_processors | length
+      - _cl_proc_missing | length == 0
+    fail_msg: >-
+      This drop-in forwards to loki.process {{ _cl_proc_missing }}, which no *.alloy file in
+      {{ config_logs_dir }} declares. Installing it would fail the whole agent's config load.
+      Converge richard_lynch.monitoring.service_alloy on this host first (it declares the
+      redact_* components in targets.alloy). Nothing was installed.
+    success_msg: "Every loki.process this drop-in forwards to is declared: {{ _cl_need_processors }}."
+  when: not ansible_check_mode
+
+- name: Warn under --check that a component is not declared yet
+  ansible.builtin.debug:
+    msg: >-
+      CHECK MODE: loki.process {{ _cl_proc_missing }} is not declared in {{ config_logs_dir }} yet.
+      A real run fails here unless service_alloy (earlier in the same play) writes it first.
+  when:
+    - ansible_check_mode
+    - _cl_proc_missing | length > 0

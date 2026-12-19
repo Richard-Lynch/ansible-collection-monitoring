@@ -186,12 +186,14 @@ argument_specs = ArgumentSpecs(
                 "config_logs_forward_to": OptionSpec(
                     type="str",
                     required=False,
-                    default="loki.write.default.receiver",
+                    default="loki.process.redact_default.receiver",
                     description=[
-                        "The Loki sink to forward to. Defaults to the default writer declared in",
-                        "service_alloy's own drop-in — reusing it rather than",
-                        "declaring a second writer per owner, which would duplicate the connection",
-                        "and the external_labels that go with it.",
+                        "The component to forward to. Defaults to the redaction stage service_alloy",
+                        "declares in front of its default Loki writer, so credentials in a log line",
+                        "are rewritten before it ships. Reuses that writer rather than declaring a",
+                        "second one per owner, which would duplicate the connection and the",
+                        "external_labels that go with it. A `loki.process.<name>.receiver` value",
+                        "must be declared in config_logs_dir, or the role refuses to install.",
                     ],
                 ),
                 # Baseline options, consumed by the `default` task entrypoint. Declared in

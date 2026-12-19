@@ -9,6 +9,17 @@ All notable changes to this collection are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the collection
 uses [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] — 2026-12-19
+
+### Security
+
+- `service_alloy`: log lines are redacted before they ship. `targets.alloy` declares a `loki.process "redact_default"` and `"redact_docker"` in front of the two Loki writers, each rewriting the value of an `apikey=`, `api_key=` or `api-key=` query parameter (any case, plain or URL-encoded) to `REDACTED`, every match in the line. A URL logged with its API key in the query string otherwise stores the key in Loki.
+
+### Changed
+
+- `config_logs`: the baseline sources forward to `loki.process.redact_default` / `redact_docker` instead of the `loki.write` sinks, and `config_logs_forward_to` defaults to `loki.process.redact_default.receiver`. Converge `service_alloy` 1.4.0 on a host before (or in the same play as) `config_logs` 1.4.0.
+- `config_logs`: both entrypoints refuse to install a drop-in that forwards to a `loki.process` no `*.alloy` file in `config_logs_dir` declares, since that fails the whole agent's config load and `alloy fmt` cannot see it. Under `--check` they warn instead.
+
 ## [1.3.0] — 2026-12-19
 
 ### Added

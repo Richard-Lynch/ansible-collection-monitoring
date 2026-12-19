@@ -63,6 +63,16 @@
     mode: "0755"
   when: config_logs_state == 'present'
 
+- name: Require the component this drop-in forwards to
+  # config_logs_forward_to defaults to service_alloy's loki.process "redact_default", declared in
+  # another file. See _require_processors.yml. A loki.write target needs no check here: it is the
+  # sink service_alloy has always declared.
+  ansible.builtin.include_tasks: _require_processors.yml
+  vars:
+    _cl_need_processors: >-
+      {{ config_logs_forward_to | regex_findall('^loki[.]process[.]([A-Za-z0-9_]+)[.]receiver$') }}
+  when: config_logs_state == 'present'
+
 # --- validate BEFORE installing -----------------------------------------------------------------
 # A syntax error in ANY file in this directory fails the WHOLE agent's config load, so a bad
 # drop-in takes down this host's metrics and logs together, not just this owner's. Validation

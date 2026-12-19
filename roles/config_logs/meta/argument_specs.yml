@@ -103,13 +103,15 @@ argument_specs:
           - absent
       config_logs_forward_to:
         description:
-          - The Loki sink to forward to. Defaults to the default writer declared in
-          - service_alloy's own drop-in — reusing it rather than
-          - declaring a second writer per owner, which would duplicate the connection
-          - and the external_labels that go with it.
+          - The component to forward to. Defaults to the redaction stage service_alloy
+          - declares in front of its default Loki writer, so credentials in a log line
+          - are rewritten before it ships. Reuses that writer rather than declaring a
+          - second one per owner, which would duplicate the connection and the
+          - external_labels that go with it. A `loki.process.<name>.receiver` value
+          - must be declared in config_logs_dir, or the role refuses to install.
         type: str
         required: false
-        default: loki.write.default.receiver
+        default: loki.process.redact_default.receiver
       config_logs_journal:
         description:
           - 'Ship the systemd journal. On by default: it is the only log source that exists on'
