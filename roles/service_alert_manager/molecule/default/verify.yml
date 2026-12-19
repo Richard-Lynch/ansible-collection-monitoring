@@ -99,6 +99,47 @@
           - _s.route.receiver == 'apprise'
           - _s.route.repeat_interval == '4h'
         fail_msg: "severity route did not render as configured: {{ _s.route.routes }}"
+    - name: A severity route without group_by or discard_routes renders neither (it inherits)
+      vars:
+        _warn: "{{ (_sv.content | b64decode | from_yaml).route.routes
+                   | selectattr('receiver', 'equalto', 'apprise') | first }}"
+      ansible.builtin.assert:
+        that:
+          - "'group_by' not in _warn"
+          - "'routes' not in _warn"
+        fail_msg: "a severity route rendered group_by/routes it was not given: {{ _warn }}"
+    - ansible.builtin.slurp: { src: "{{ render_dir }}/alertmanager.groupby.yml" }
+      register: _gb
+    - name: A severity route's group_by and nested discard child render; the next route is untouched
+      vars:
+        _g: "{{ _gb.content | b64decode | from_yaml }}"
+        _ap: "{{ _g.route.routes | selectattr('receiver', 'equalto', 'apprise') | list }}"
+        _recv: "{{ _g.receivers | selectattr('name', 'equalto', 'discard') | list }}"
+      ansible.builtin.assert:
+        that:
+          - _ap | length == 2
+          - _ap[0].matchers == ['alertname = "ServiceLogErrorRateHigh"']
+          - _ap[0].group_by == ['alertname']
+          - _ap[0].group_wait == '2m'
+          - not (_ap[0].continue | default(false))
+          # The nested child: grouped by its parent (no group_by of its own), to a receiver with
+          # no integrations, so a synthetic alert proves the parent's grouping without a mail.
+          - _ap[0].routes | length == 1
+          - _ap[0].routes[0].receiver == 'discard'
+          - _ap[0].routes[0].matchers == ['alert_proof = "true"']
+          - "'group_by' not in _ap[0].routes[0]"
+          - _recv | length == 1
+          - (_recv[0].keys() | select('search', '_configs$') | list) == []
+          # No top-level discard route was configured, so none rendered.
+          - "'discard' not in (_g.route.routes | map(attribute='receiver') | list)"
+          # The second route keeps the inherited grouping and has no children.
+          - "'group_by' not in _ap[1]"
+          - "'routes' not in _ap[1]"
+          - _ap[1].repeat_interval == '24h'
+          # The top level is unchanged.
+          - _g.route.group_by == ['alertname', 'instance', 'hostname', 'service_name']
+          - _g.route.receiver == 'apprise'
+        fail_msg: "group_by / nested discard route did not render as configured: {{ _g.route }}"
     - name: The proof regex, anchored the way Alertmanager anchors it, catches proofs and only proofs
       vars:
         _re: '^(?:.+FiringProof|.+CanFire)$'

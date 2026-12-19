@@ -73,6 +73,23 @@
           - matchers: ['severity = "warning"']
             group_wait: 5m
             repeat_interval: 24h
+    # A route with its own group_by and a nested discard child (one mail for a burst, provable
+    # with synthetic alerts), before a plain warning route. No top-level discard routes, so the
+    # discard receiver must still render for the nested child.
+    - ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../files/config/alertmanager.yml.j2"
+        dest: "{{ render_dir }}/alertmanager.groupby.yml"
+        mode: "0644"
+      vars:
+        alertmanager_severity_routes:
+          - matchers: ['alertname = "ServiceLogErrorRateHigh"']
+            group_by: [alertname]
+            group_wait: 2m
+            discard_routes:
+              - matchers: ['alert_proof = "true"']
+                reason: grouping proof
+          - matchers: ['severity = "warning"']
+            repeat_interval: 24h
     - ansible.builtin.template:
         src: "{{ playbook_dir }}/../../files/docker-compose.yml.j2"
         dest: "{{ render_dir }}/docker-compose.bound.yml"
