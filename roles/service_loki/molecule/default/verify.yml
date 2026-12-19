@@ -107,9 +107,10 @@
         _decisions: "{{ lookup('ansible.builtin.file', render_dir ~ '/decisions.json') | from_json }}"
       ansible.builtin.assert:
         that:
-          - _decisions | length == 3
+          - _decisions | length == 4
           - _decisions.comment_only == false
           - _decisions.value_changed == true
+          - _decisions.unparsable == true
           - _decisions.missing == true
         fail_msg: "config_changed.yml decided wrongly: {{ _decisions }}"
 

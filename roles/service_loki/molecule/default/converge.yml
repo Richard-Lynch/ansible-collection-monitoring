@@ -98,6 +98,8 @@
           # Double-quoted scalars: only that YAML style turns `\\s` into the `\s` the regex needs.
           comment_only: "{{ (_rendered.content | b64decode | regex_replace('(?m)^[ \\t]*#.*\\n', '')) ~ '# a reworded comment' }}"
           value_changed: "{{ _rendered.content | b64decode | regex_replace('(?m)^(\\s*retention_period:).*$', '\\1 1h') }}"
+          # Not YAML at all: must count as a change (the deploy repairs it), never abort the run.
+          unparsable: "limits_config: [unclosed"
 
     - name: The planted configs differ from the render in the way each case claims
       # Without this, a regex that matched nothing would make every case identical to the render
@@ -111,7 +113,7 @@
 
     - name: Plant each case's deployed config
       ansible.builtin.include_tasks: _plant_config.yml
-      loop: [comment_only, value_changed, missing]
+      loop: [comment_only, value_changed, unparsable, missing]
       loop_control:
         loop_var: _case
 
@@ -126,4 +128,3 @@
         name: service_loki
         tasks_from: setup_vars
         public: true
-

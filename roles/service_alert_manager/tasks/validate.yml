@@ -43,9 +43,18 @@
       - alertmanager_severity_routes is not mapping
       - alertmanager_severity_routes | reject('mapping') | list | length == 0
       - alertmanager_severity_routes | rejectattr('matchers', 'defined') | list | length == 0
+      - >-
+        alertmanager_severity_routes | map(attribute='matchers') | reject('sequence') | list
+        | length == 0
+      - >-
+        alertmanager_severity_routes | map(attribute='matchers') | select('string') | list
+        | length == 0
+      - >-
+        alertmanager_severity_routes | map(attribute='matchers') | select('equalto', [])
+        | list | length == 0
     fail_msg: >-
       alertmanager_severity_routes must be a list (use [] for none) of mappings, each with a
-      `matchers` list. Got: {{ alertmanager_severity_routes | to_json }}
+      non-empty `matchers` list of matcher strings. Got: {{ alertmanager_severity_routes | to_json }}
     quiet: true
 
 - name: A severity route's group_by is a non-empty list of label names

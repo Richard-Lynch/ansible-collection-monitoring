@@ -50,8 +50,8 @@
   register: _alloy_installed
   changed_when: false
   failed_when: false
-  # A pure read, so it runs under --check too. Skipped there, it registers no rc and the role
-  # would decide the binary is missing and preview a download it cannot make.
+  # A pure read, so it runs under --check too. Skipped there, it registers empty stdout, so the
+  # role would decide the binary is missing and preview a download it cannot make.
   check_mode: false
 
 - name: Note what is already there

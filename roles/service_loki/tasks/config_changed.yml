@@ -34,12 +34,21 @@
     quiet: true
 
 - name: Compare the deployed config with this run's render, as parsed YAML
-  ansible.builtin.set_fact:
-    _loki_config_effective_change: >-
-      {{ (_loki_config_deployed.content is not defined)
-         or ((_loki_config_deployed.content | b64decode | from_yaml)
-             != (lookup('ansible.builtin.template', loki__files ~ '/config/loki-config.yml.j2')
-                 | from_yaml)) }}
+  # Compared as canonical JSON (sorted keys), not with `==` on the parsed values: Python treats
+  # 1 == true == 1.0, so a `1` -> `true` edit would otherwise count as no change.
+  block:
+    - name: Parse both sides and compare them
+      ansible.builtin.set_fact:
+        _loki_config_effective_change: >-
+          {{ (_loki_config_deployed.content is not defined)
+             or ((_loki_config_deployed.content | b64decode | from_yaml | to_json(sort_keys=true))
+                 != (lookup('ansible.builtin.template', loki__files ~ '/config/loki-config.yml.j2')
+                     | from_yaml | to_json(sort_keys=true))) }}
+  rescue:
+    - name: A deployed config that does not parse counts as a change
+      # The deploy below replaces it; failing here would block the run that repairs it.
+      ansible.builtin.set_fact:
+        _loki_config_effective_change: true
 
 - name: Say what the comparison found
   ansible.builtin.debug:
