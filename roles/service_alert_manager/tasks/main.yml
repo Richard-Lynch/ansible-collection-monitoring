@@ -1,4 +1,10 @@
 ---
+- name: Refuse malformed routes before anything is rendered
+  # Validates the shape of the route options, which the argument spec checks only as "a list of
+  # dicts". A bad value otherwise surfaces as an opaque template error or, worse, a config that
+  # loads with a different meaning.
+  ansible.builtin.include_tasks: validate.yml
+
 - name: Store vars
   ansible.builtin.set_fact:
     alertmanager_files: "{{ role_path }}/files"
@@ -111,6 +117,37 @@
   register: _am_render
   changed_when: false
   failed_when: _am_render.rc != 0 or (_am_render.stdout | trim | length) == 0
+
+- name: PRE-FLIGHT — a mixed firing/resolved group is named after a FIRING alert
+  # A group's status is "firing" while any one of its alerts fires, and its first alert can be one
+  # that has resolved. The data file leads with a resolved critical alert and then a firing
+  # warning, so a subject or type read from the first alert names the wrong one.
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - --network=none
+      - "-v={{ alertmanager_config_dir }}/config:/etc/alertmanager/config:ro"
+      - "-v={{ alertmanager_config_dir }}/preflight:/etc/alertmanager/preflight:ro"
+      - --entrypoint=amtool
+      - "{{ alertmanager_image }}"
+      - template
+      - render
+      - --template.glob=/etc/alertmanager/config/*.tmpl
+      - --template.data=/etc/alertmanager/preflight/mixed-group.json
+      - '--template.text={% raw %}{{ template {% endraw %}"apprise.{{ item }}"{% raw %} . }}{% endraw %}'
+  loop: [title, type]
+  register: _am_mixed
+  changed_when: false
+  failed_when: >-
+    _am_mixed.rc != 0
+    or (item == 'title'
+        and ('PreflightFiringAlert' not in _am_mixed.stdout
+             or 'PreflightResolvedAlert' in _am_mixed.stdout
+             or 'FIRING' not in _am_mixed.stdout
+             or '(1 firing, 1 resolved)' not in _am_mixed.stdout))
+    or (item == 'type' and (_am_mixed.stdout | trim) != 'warning')
 
 - name: Show the sample notification Alertmanager will send
   when: not ansible_check_mode

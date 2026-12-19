@@ -205,4 +205,64 @@
           - "'key_file: \"/etc/alertmanager/tls/heartbeat-client.key\"' in amcfg"
         fail_msg: "heartbeat receiver did not render the expected HTTPS url + mTLS tls_config."
         success_msg: "Heartbeat mTLS config rendered correctly."
+    - name: Read the validation results converge recorded
+      ansible.builtin.set_fact:
+        _val: "{{ lookup('ansible.builtin.file', render_dir ~ '/validation.json') | from_json }}"
+    - name: Every malformed route option was refused, with a message naming the option
+      ansible.builtin.assert:
+        that:
+          # Every case ran: a case missing from the file proves nothing about it.
+          - _val | length == 7
+          - _val[item.case].failed
+          - item.text in _val[item.case].msg
+        fail_msg: "case {{ item.case }} was not refused with '{{ item.text }}': {{ _val[item.case] | default('missing') }}"
+      loop:
+        - { case: discard_null, text: "alertmanager_discard_routes must be a list" }
+        - { case: severity_null, text: "alertmanager_severity_routes must be a list" }
+        - { case: nested_discard_null, text: "discard_routes must be a list" }
+        - { case: nested_discard_no_reason, text: "discard_routes must be a list" }
+        - { case: group_by_string, text: "group_by must be a non-empty list of label names" }
+        - { case: group_by_not_strings, text: "group_by must be a non-empty list of label names" }
+        - { case: group_by_empty, text: "group_by must be a non-empty list of label names" }
+    - name: The default render matches the golden file byte for byte
+      vars:
+        _got: "{{ lookup('ansible.builtin.file', render_dir ~ '/alertmanager.default.yml', rstrip=false) }}"
+        _want: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/golden/alertmanager.default.yml', rstrip=false) }}"
+      ansible.builtin.assert:
+        that:
+          - _want | length > 0
+          - _got == _want
+        fail_msg: >-
+          The default alertmanager.yml render changed. If the change is intended, replace
+          golden/alertmanager.default.yml with {{ render_dir }}/alertmanager.default.yml in the same
+          change, so the new default is reviewed.
+    - name: The subject and type follow the first FIRING alert, never `index .Alerts 0` alone
+      # Static half of the check; the role's PRE-FLIGHT renders a mixed group with the target image.
+      vars:
+        _tmpl: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../files/config/notification.tmpl') }}"
+        _title: "{{ _tmpl | regex_search('define \"apprise.title\"[\\s\\S]*?define \"apprise.alert\"') }}"
+        _type: "{{ _tmpl | regex_search('define \"apprise.type\"[\\s\\S]*$') }}"
+      ansible.builtin.assert:
+        that:
+          - _title | length > 0
+          - _type | length > 0
+          - "'$lead = index .Alerts.Firing 0' in _title"
+          - "'with $lead' in _title"
+          - "'$lead = index .Alerts.Firing 0' in _type"
+          - "'(index .Alerts 0).Labels' not in _type"
+        fail_msg: "notification.tmpl no longer names a mixed group after its first firing alert."
+    - name: The mixed-group pre-flight data leads with a RESOLVED alert (else it tests nothing)
+      vars:
+        _data: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../files/preflight/mixed-group.json') | from_json }}"
+      ansible.builtin.assert:
+        that:
+          - _data.status == 'firing'
+          - _data.alerts | length == 2
+          - _data.alerts[0].status == 'resolved'
+          - _data.alerts[0].labels.alertname == 'PreflightResolvedAlert'
+          - _data.alerts[0].labels.severity == 'critical'
+          - _data.alerts[1].status == 'firing'
+          - _data.alerts[1].labels.alertname == 'PreflightFiringAlert'
+          - _data.alerts[1].labels.severity == 'warning'
+        fail_msg: "files/preflight/mixed-group.json no longer has the shape the pre-flight relies on."
     - ansible.builtin.file: { path: "{{ render_dir }}", state: absent }

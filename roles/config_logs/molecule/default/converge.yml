@@ -92,6 +92,9 @@
 
     # --- 3. removal by the owner ------------------------------------------------------------------
     - name: Register a third owner
+      # Changes state on every run by design (it is undone later in the play), so the
+      # idempotence step skips it; the first converge's results are what verify.yml reads.
+      tags: [molecule-idempotence-notest]
       ansible.builtin.include_role:
         name: config_logs
       vars:
@@ -104,6 +107,9 @@
             paths: ["/var/log/doomed.log"]
 
     - name: Confirm the third owner exists before removal
+      # Changes state on every run by design (it is undone later in the play), so the
+      # idempotence step skips it; the first converge's results are what verify.yml reads.
+      tags: [molecule-idempotence-notest]
       # Without this the removal assertion in verify.yml would pass just as happily against a file
       # that was never created — absence proves nothing on its own.
       ansible.builtin.stat:
@@ -111,6 +117,9 @@
       register: _c_before
 
     - name: Remove the third owner
+      # Changes state on every run by design (it is undone later in the play), so the
+      # idempotence step skips it; the first converge's results are what verify.yml reads.
+      tags: [molecule-idempotence-notest]
       ansible.builtin.include_role:
         name: config_logs
       vars:
@@ -207,6 +216,9 @@
 
     # --- 5. the DEFAULT entrypoint (the baseline every host ships) --------------------------------
     - name: Plant a drop-in rendered before the redaction stage existed
+      # Changes state on every run by design (it is undone later in the play), so the
+      # idempotence step skips it; the first converge's results are what verify.yml reads.
+      tags: [molecule-idempotence-notest]
       # Another owner's file, forwarding straight to a sink: the baseline run must name it.
       ansible.builtin.copy:
         dest: "{{ _tmp }}/alloy.d/logs_legacy.alloy"
@@ -228,10 +240,16 @@
         config_logs_docker: true
 
     - name: Keep what the baseline run found bypassing the redaction stage
+      # Changes state on every run by design (it is undone later in the play), so the
+      # idempotence step skips it; the first converge's results are what verify.yml reads.
+      tags: [molecule-idempotence-notest]
       ansible.builtin.set_fact:
         _bypass_found: "{{ _cl_bypassing.files | map(attribute='path') | map('basename') | list }}"
 
     - name: Remove the planted drop-in
+      # Changes state on every run by design (it is undone later in the play), so the
+      # idempotence step skips it; the first converge's results are what verify.yml reads.
+      tags: [molecule-idempotence-notest]
       ansible.builtin.file:
         path: "{{ _tmp }}/alloy.d/logs_legacy.alloy"
         state: absent
@@ -338,6 +356,9 @@
       register: _rejected_left
 
     - name: Hand the results to verify.yml
+      # Changes state on every run by design (it is undone later in the play), so the
+      # idempotence step skips it; the first converge's results are what verify.yml reads.
+      tags: [molecule-idempotence-notest]
       # set_fact does not cross molecule's converge/verify playbook boundary; a file does.
       ansible.builtin.copy:
         dest: "{{ _tmp }}/results.json"
@@ -356,3 +377,87 @@
                'baseline_undeclared_failed': _baseline_undeclared_failed,
                'rejected_left': _rejected_left.results | selectattr('stat.exists') | map(attribute='item') | list,
              } | to_nice_json }}
+
+# Re-run and dry-run safety, with validation ON through the stub `alloy` on PATH (bin/alloy).
+# Molecule's idempotence step runs this play again and fails on any `changed`; its check step runs it
+# under --check after side_effect.yml has changed the installed baseline.
+- name: Converge — re-run and dry-run safety, validation ON
+  hosts: localhost
+  gather_facts: false
+
+  vars:
+    _tmp: /tmp/molecule-config-logs-idem
+
+  tasks:
+    - name: Make the Alloy config dir
+      ansible.builtin.file:
+        path: "{{ _tmp }}/alloy.d"
+        state: directory
+        mode: "0755"
+
+    - name: Render service_alloy's targets.alloy (declares the redact_* components)
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../../service_alloy/templates/targets.alloy.j2"
+        dest: "{{ _tmp }}/alloy.d/targets.alloy"
+        mode: "0644"
+      vars:
+        config:
+          loki_url: "http://localhost:3100"
+          prometheus_url: "http://localhost:9090"
+          platform: "vm"
+
+    - name: Install the baseline, validated
+      ansible.builtin.include_role:
+        name: config_logs
+        tasks_from: default
+      vars:
+        config_logs_dir: "{{ _tmp }}/alloy.d"
+        config_logs_validate: true
+        config_logs_restart: false
+        config_logs_docker: true
+
+    - name: Register an owner, validated
+      ansible.builtin.include_role:
+        name: config_logs
+      vars:
+        config_logs_owner: app-stack
+        config_logs_dir: "{{ _tmp }}/alloy.d"
+        config_logs_validate: true
+        config_logs_restart: false
+        config_logs_sources:
+          - name: app
+            paths: ["/var/log/app-stack/*.log"]
+
+    - name: An owner whose render the formatter rejects installs nothing
+      # Skipped under --check, like the validation it exercises: in check mode nothing is
+      # validated or installed, so there is nothing to refuse.
+      when: not ansible_check_mode
+      block:
+        - name: Attempt to register an owner the stub formatter rejects
+          ansible.builtin.include_role:
+            name: config_logs
+          vars:
+            config_logs_owner: broken
+            config_logs_dir: "{{ _tmp }}/alloy.d"
+            config_logs_validate: true
+            config_logs_restart: false
+            config_logs_sources:
+              - name: app
+                paths: ["/var/log/broken.log"]
+                labels:
+                  component: MALFORMED_FOR_TEST
+        - name: The validation did NOT refuse it
+          ansible.builtin.set_fact:
+            _broken_failed: false
+      rescue:
+        - name: The validation refused it, as required
+          ansible.builtin.set_fact:
+            _broken_failed: true
+
+    - name: Hand the result to verify.yml
+      # set_fact does not cross molecule's converge/verify playbook boundary; a file does.
+      ansible.builtin.copy:
+        dest: "{{ _tmp }}/results.json"
+        mode: "0644"
+        content: "{{ {'broken_failed': _broken_failed} | to_nice_json }}"
+      when: not ansible_check_mode

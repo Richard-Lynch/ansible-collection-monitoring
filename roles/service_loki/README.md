@@ -11,6 +11,12 @@ alongside the other service roles in this collection.
 - **Bounded retention**: `retention_period` (default `768h`/32d) enforced by the **compactor**
   (`retention_enabled: true`) — so the log store actually deletes old chunks and can't fill the disk.
 - Reachable by container name on the shared network (`http://loki:3100`), e.g. from Alloy / Grafana.
+- **Restarts Loki only when its parsed config changes** (`tasks/config_changed.yml`): the deployed
+  `loki-config.yml` and this run's render are compared as YAML, so a reworded comment or reordered
+  keys do not restart it, while a changed value or a first install does. A restart replays the WAL
+  and re-syncs the ruler, and alerts on Loki's own error rate go pending while it does.
+- **Dry-runs cleanly**: the ruler-directory read and the ruler probe are pure reads and run under
+  `--check`, so `--check` on an unchanged host exits 0.
 
 ## Log-based alerting (the ruler)
 

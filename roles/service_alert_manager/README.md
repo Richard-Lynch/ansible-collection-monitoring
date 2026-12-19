@@ -14,7 +14,9 @@ notification → Apprise fans it out to its targets (email, Home Assistant, chat
   Alertmanager >= 0.32) from
   [`files/config/notification.tmpl`](files/config/notification.tmpl):
   - subject: `🔴 FIRING · WARNING · <alertname> — <service> on <host>` /
-    `✅ RESOLVED · ...`
+    `✅ RESOLVED · ...`, named after the first FIRING alert while any alert in
+    the group fires (a group whose first alert has resolved is still FIRING),
+    with `(N firing, M resolved)` when the group holds several alerts
   - body, per alert (firing first): severity, affected service/host, summary,
     started/resolved, source (Prometheus or Loki ruler), identifying labels, and
     the rule's description, then an optional footer line
@@ -27,7 +29,9 @@ notification → Apprise fans it out to its targets (email, Home Assistant, chat
     would be the bare word "firing" and the body would never name the affected
     service.
 - Pre-flight: before (re)starting, the target image runs `amtool check-config`
-  and renders each template against amtool's sample alerts; after, a gate reads
+  and renders each template against amtool's sample alerts, and renders the
+  subject of a mixed firing/resolved group (`files/preflight/mixed-group.json`)
+  and requires it to name the firing alert; after, a gate reads
   `/api/v2/status` and asserts the RUNNING version and the loaded payload.
 - The config **directory** is bind-mounted (not the file), so `/-/reload` sees
   an edited config (`/-/reload`, needs `--web.enable-lifecycle`).
@@ -156,7 +160,7 @@ not from the route before it, so set that route's own timing too.
 
 `discard_routes` (each `matchers` + `reason`) adds children to that route which
 are grouped and timed by it but go to the `discard` receiver. A synthetic alert
-that matches one is grouped exactly as a real alert on that route would be,
+that matches one is grouped by the same labels as a real alert on that route,
 which `/api/v2/alerts/groups` shows, and notifies nobody:
 
 ```yaml

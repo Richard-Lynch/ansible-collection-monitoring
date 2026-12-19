@@ -1,0 +1,57 @@
+---
+# Decide whether Loki's EFFECTIVE configuration changes: the deployed loki-config.yml, parsed,
+# against this run's render of the template, parsed. Sets `_loki_config_effective_change`.
+#
+# WHY PARSED, NOT BYTES. deployment_config reports `changed` on any byte difference, so a reworded
+# comment in the template restarted Loki. A restart is not free: the ingester replays its WAL and
+# the ruler re-syncs, and log-error-rate alerts on Loki itself go pending while it does. Comments
+# and key order change no behaviour, so they must not restart the daemon. Any value that differs,
+# a key added or removed, or no deployed file at all (first install) still counts as a change.
+#
+# Runs BEFORE the deploy, so it reads what the running process was started with (or the last
+# deploy of it), and works under --check, where the deploy writes nothing.
+#
+# Inputs: loki__config_dir and loki__files (setup_vars.yml).
+
+- name: Read the deployed Loki config
+  ansible.builtin.slurp:
+    src: "{{ loki__config_dir }}/config/loki-config.yml"
+  register: _loki_config_deployed
+  # A missing file (first install) is an answer, not an error: it counts as a change below.
+  failed_when: false
+
+- name: Fail when the deployed config exists but could not be read
+  # Only "no such file" may mean "first install". Any other read failure (permissions, a
+  # directory in the way) must stop the run rather than be taken for a fresh host.
+  ansible.builtin.assert:
+    that:
+      - (_loki_config_deployed.content is defined)
+        or ('not found' in (_loki_config_deployed.msg | default('')))
+        or ('No such file' in (_loki_config_deployed.msg | default('')))
+    fail_msg: >-
+      Could not read {{ loki__config_dir }}/config/loki-config.yml:
+      {{ _loki_config_deployed.msg | default('no message') }}
+    quiet: true
+
+- name: Compare the deployed config with this run's render, as parsed YAML
+  # Compared as canonical JSON (sorted keys), not with `==` on the parsed values: Python treats
+  # 1 == true == 1.0, so a `1` -> `true` edit would otherwise count as no change.
+  block:
+    - name: Parse both sides and compare them
+      ansible.builtin.set_fact:
+        _loki_config_effective_change: >-
+          {{ (_loki_config_deployed.content is not defined)
+             or ((_loki_config_deployed.content | b64decode | from_yaml | to_json(sort_keys=true))
+                 != (lookup('ansible.builtin.template', loki__files ~ '/config/loki-config.yml.j2')
+                     | from_yaml | to_json(sort_keys=true))) }}
+  rescue:
+    - name: A deployed config that does not parse counts as a change
+      # The deploy below replaces it; failing here would block the run that repairs it.
+      ansible.builtin.set_fact:
+        _loki_config_effective_change: true
+
+- name: Say what the comparison found
+  ansible.builtin.debug:
+    msg: >-
+      Loki's effective config {{ 'CHANGES (restart needed)' if _loki_config_effective_change | bool
+      else 'is unchanged (a byte-only difference such as a comment does not restart Loki)' }}.

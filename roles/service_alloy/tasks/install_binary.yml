@@ -50,6 +50,9 @@
   register: _alloy_installed
   changed_when: false
   failed_when: false
+  # A pure read, so it runs under --check too. Skipped there, it registers empty stdout, so the
+  # role would decide the binary is missing and preview a download it cannot make.
+  check_mode: false
 
 - name: Note what is already there
   ansible.builtin.set_fact:
@@ -57,8 +60,26 @@
       {{ (_alloy_installed.stdout | default('') | regex_search('v?([0-9]+\.[0-9]+\.[0-9]+)', '\1') | first)
          if _alloy_installed.rc == 0 else '' }}
 
+- name: Decide whether the binary must be installed
+  ansible.builtin.set_fact:
+    _alloy_binary_pending: "{{ _alloy_have_version != (alloy_binary_version | regex_replace('^v', '')) }}"
+
+- name: Report the install --check would make
+  # Under --check the download, unpack and copy below cannot run (the staging directory is never
+  # created), so the preview reports the install as a change instead of failing on it.
+  ansible.builtin.debug:
+    msg: >-
+      CHECK MODE: would install Alloy {{ alloy_binary_version }} at {{ alloy_binary_path }}
+      (found '{{ _alloy_have_version }}').
+  changed_when: true
+  when:
+    - ansible_check_mode
+    - _alloy_binary_pending | bool
+
 - name: Install or upgrade the binary
-  when: _alloy_have_version != (alloy_binary_version | regex_replace('^v', ''))
+  when:
+    - not ansible_check_mode
+    - _alloy_binary_pending | bool
   block:
     - name: Create a staging directory
       ansible.builtin.tempfile:
@@ -107,8 +128,13 @@
     argv: ["{{ alloy_binary_path }}", --version]
   register: _alloy_final
   changed_when: false
+  # A pure read. Under --check it still runs, so an up-to-date host is proven up to date; only a
+  # host whose install --check skipped is exempt from the assert below.
+  check_mode: false
+  when: not (ansible_check_mode and (_alloy_binary_pending | bool))
 
 - name: The installed binary must report the requested version
+  when: not (ansible_check_mode and (_alloy_binary_pending | bool))
   ansible.builtin.assert:
     that:
       - (alloy_binary_version | regex_replace('^v', '')) in _alloy_final.stdout

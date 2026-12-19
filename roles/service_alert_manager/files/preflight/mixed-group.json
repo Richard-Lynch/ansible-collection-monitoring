@@ -1,0 +1,38 @@
+{
+  "receiver": "apprise",
+  "status": "firing",
+  "alerts": [
+    {
+      "status": "resolved",
+      "labels": {
+        "alertname": "PreflightResolvedAlert",
+        "severity": "critical",
+        "service_name": "resolved-svc",
+        "hostname": "host-a"
+      },
+      "annotations": {"summary": "resolved before the notification"},
+      "startsAt": "2026-01-01T00:00:00Z",
+      "endsAt": "2026-01-01T00:05:00Z",
+      "generatorURL": "",
+      "fingerprint": "0000000000000001"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "PreflightFiringAlert",
+        "severity": "warning",
+        "service_name": "firing-svc",
+        "hostname": "host-b"
+      },
+      "annotations": {"summary": "still firing"},
+      "startsAt": "2026-01-01T00:01:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "",
+      "fingerprint": "0000000000000002"
+    }
+  ],
+  "groupLabels": {"alertname": "PreflightFiringAlert"},
+  "commonLabels": {},
+  "commonAnnotations": {},
+  "externalURL": ""
+}

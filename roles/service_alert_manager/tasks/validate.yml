@@ -1,0 +1,102 @@
+---
+# Refuse a malformed route option with a message that names it.
+#
+# The argument spec types alertmanager_discard_routes and alertmanager_severity_routes only as "a
+# list of dicts", so the shape inside each entry is checked here. Without it a `discard_routes:
+# null` fails deep in the template with an opaque "'NoneType' object is not iterable", and a
+# `group_by: alertname` (a string, not a list) renders `group_by: "alertname"`, which Alertmanager
+# refuses at load time, after the file is already on disk.
+#
+# Its own entrypoint (include_role tasks_from: validate) so a test can run it without docker.
+
+- name: Each top-level discard route is a mapping with matchers and a reason
+  ansible.builtin.assert:
+    that:
+      - alertmanager_discard_routes is not none
+      - alertmanager_discard_routes is sequence
+      - alertmanager_discard_routes is not string
+      - alertmanager_discard_routes is not mapping
+      - alertmanager_discard_routes | reject('mapping') | list | length == 0
+      - alertmanager_discard_routes | rejectattr('matchers', 'defined') | list | length == 0
+      - alertmanager_discard_routes | rejectattr('reason', 'defined') | list | length == 0
+      - >-
+        alertmanager_discard_routes | map(attribute='matchers') | reject('sequence') | list
+        | length == 0
+      - >-
+        alertmanager_discard_routes | map(attribute='matchers') | select('string') | list
+        | length == 0
+      - >-
+        alertmanager_discard_routes | map(attribute='matchers') | select('equalto', [])
+        | list | length == 0
+    fail_msg: >-
+      alertmanager_discard_routes must be a list (use [] for none) of mappings, each with a
+      non-empty `matchers` list of matcher strings and a `reason`. Got:
+      {{ alertmanager_discard_routes | to_json }}
+    quiet: true
+
+- name: Each severity route is a mapping with matchers
+  ansible.builtin.assert:
+    that:
+      - alertmanager_severity_routes is not none
+      - alertmanager_severity_routes is sequence
+      - alertmanager_severity_routes is not string
+      - alertmanager_severity_routes is not mapping
+      - alertmanager_severity_routes | reject('mapping') | list | length == 0
+      - alertmanager_severity_routes | rejectattr('matchers', 'defined') | list | length == 0
+      - >-
+        alertmanager_severity_routes | map(attribute='matchers') | reject('sequence') | list
+        | length == 0
+      - >-
+        alertmanager_severity_routes | map(attribute='matchers') | select('string') | list
+        | length == 0
+      - >-
+        alertmanager_severity_routes | map(attribute='matchers') | select('equalto', [])
+        | list | length == 0
+    fail_msg: >-
+      alertmanager_severity_routes must be a list (use [] for none) of mappings, each with a
+      non-empty `matchers` list of matcher strings. Got: {{ alertmanager_severity_routes | to_json }}
+    quiet: true
+
+- name: A severity route's group_by is a non-empty list of label names
+  ansible.builtin.assert:
+    that:
+      - _sr.group_by is not none
+      - _sr.group_by is sequence
+      - _sr.group_by is not string
+      - _sr.group_by is not mapping
+      - _sr.group_by | length > 0
+      - _sr.group_by | reject('string') | list | length == 0
+      - _sr.group_by | select('equalto', '') | list | length == 0
+    fail_msg: >-
+      alertmanager_severity_routes entry {{ _sr.matchers | to_json }}: group_by must be a
+      non-empty list of label names (strings), e.g. [alertname]. Got: {{ _sr.group_by | to_json }}
+    quiet: true
+  loop: "{{ alertmanager_severity_routes | selectattr('group_by', 'defined') | list }}"
+  loop_control:
+    loop_var: _sr
+    label: "{{ _sr.matchers | to_json }}"
+
+- name: A severity route's discard_routes is a list of mappings with matchers and a reason
+  ansible.builtin.assert:
+    that:
+      - _sr.discard_routes is not none
+      - _sr.discard_routes is sequence
+      - _sr.discard_routes is not string
+      - _sr.discard_routes is not mapping
+      - _sr.discard_routes | reject('mapping') | list | length == 0
+      - _sr.discard_routes | rejectattr('matchers', 'defined') | list | length == 0
+      - _sr.discard_routes | rejectattr('reason', 'defined') | list | length == 0
+      - _sr.discard_routes | map(attribute='matchers') | reject('sequence') | list | length == 0
+      - _sr.discard_routes | map(attribute='matchers') | select('string') | list | length == 0
+      - >-
+        _sr.discard_routes | map(attribute='matchers') | select('equalto', []) | list
+        | length == 0
+    fail_msg: >-
+      alertmanager_severity_routes entry {{ _sr.matchers | to_json }}: discard_routes must be a
+      list (leave the key out for none) of mappings, each with a non-empty `matchers` list and a
+      `reason`. Got: {{ _sr.discard_routes | to_json }}
+    quiet: true
+  loop: "{{ alertmanager_severity_routes | selectattr('discard_routes', 'defined') | list }}"
+  loop_control:
+    loop_var: _sr
+    label: "{{ _sr.matchers | to_json }}"

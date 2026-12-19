@@ -1,0 +1,11 @@
+# Change the installed baseline, so the `check` step that follows previews a real change: a dry run
+# of an unchanged host would skip the install and prove nothing about the gates behind it.
+---
+- name: Change the installed baseline
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Append a line the template does not render
+      ansible.builtin.lineinfile:
+        path: /tmp/molecule-config-logs-idem/alloy.d/logs_baseline.alloy
+        line: "// changed by side_effect.yml"

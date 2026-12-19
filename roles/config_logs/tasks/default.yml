@@ -48,9 +48,23 @@
 # A syntax error in ANY file in this directory fails the WHOLE agent's config load, so a bad
 # baseline takes down this host's metrics and logs together. Validated against a scratch copy
 # outside the config directory so a bad file is never loadable even briefly.
+#
+# Skipped under --check: the scratch render is a write, and in check mode the template module
+# writes nothing and `alloy fmt` is skipped, so the gate below would report "accepted" for a check
+# that never ran. A real apply always validates.
 - name: Validate the rendered baseline
-  when: config_logs_validate | bool
+  when:
+    - config_logs_validate | bool
+    - not ansible_check_mode
   block:
+    - name: Note whether a scratch copy is already there
+      # The removal below reports `changed` only when this run found a file there, so a converge
+      # that leaves the host as it found it reports changed=0 (a re-run must be able to).
+      ansible.builtin.stat:
+        path: /tmp/config-logs-baseline-candidate.alloy
+        get_checksum: false
+      register: _cl_bscratch_before
+
     - name: Render the baseline to a scratch path
       ansible.builtin.template:
         src: logs_baseline.alloy.j2
@@ -82,6 +96,9 @@
       ansible.builtin.file:
         path: /tmp/config-logs-baseline-candidate.alloy
         state: absent
+      # This run created the file (its render reports no change), so removing it is a change only
+      # when a copy was already there before the run, e.g. left by an interrupted one.
+      changed_when: _cl_bscratch_before.stat.exists | default(false)
       failed_when: false
 
 # --- retire the files this entrypoint replaces --------------------------------------------------
@@ -117,7 +134,10 @@
 # the agent's own component graph: a drop-in on disk that Alloy never loaded is worth nothing, and
 # a restart exiting 0 says nothing about whether the config inside it was accepted.
 - name: Confirm Alloy loaded the baseline components
+  # Not under --check: the restart did not happen, so the running agent still has the old config
+  # and there is nothing new to read back. A real apply always runs it.
   when:
+    - not ansible_check_mode
     - config_logs_restart | bool
     - (_cl_baseline_installed.changed | default(false)) or (_cl_retired.changed | default(false))
   block:

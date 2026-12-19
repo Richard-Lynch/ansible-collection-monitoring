@@ -102,5 +102,17 @@
           complete, valid Loki config.
         success_msg: "Ruler cleanly absent when disabled."
 
+    - name: Loki restarts on a changed value or a first install, never on a comment-only change
+      vars:
+        _decisions: "{{ lookup('ansible.builtin.file', render_dir ~ '/decisions.json') | from_json }}"
+      ansible.builtin.assert:
+        that:
+          - _decisions | length == 4
+          - _decisions.comment_only == false
+          - _decisions.value_changed == true
+          - _decisions.unparsable == true
+          - _decisions.missing == true
+        fail_msg: "config_changed.yml decided wrongly: {{ _decisions }}"
+
     - name: Clean up
       ansible.builtin.file: { path: "{{ render_dir }}", state: absent }

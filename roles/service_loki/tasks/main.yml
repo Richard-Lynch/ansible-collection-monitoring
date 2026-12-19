@@ -2,6 +2,9 @@
 - name: Setup vars
   ansible.builtin.include_tasks: setup_vars.yml
 
+- name: Decide whether the effective config changes (parsed, so a comment does not restart Loki)
+  ansible.builtin.include_tasks: config_changed.yml
+
 - name: Deploy config
   ansible.builtin.include_role:
     name: richard_lynch.common.deployment_config
@@ -57,6 +60,15 @@
     sh -c "mkdir -p {{ _loki_dirs | join(' ') }} && chown -R 10001:10001 {{ _loki_chown_dirs | join(' ') }}"
   changed_when: false # mkdir -p and chown are idempotent; always ensure the dirs exist
 
+- name: Find out whether the compose volume exists yet
+  # A read, so it runs under --check too. On a host where the volume does not exist yet (first
+  # install), `--check` must not run the `docker run -v` below: that would CREATE the volume.
+  community.docker.docker_volume_info:
+    name: "{{ loki__compose_volume }}"
+  register: _loki_volume
+  check_mode: false
+  when: loki_ruler_enabled | bool
+
 - name: Prove the rule directory exists on the volume the container will mount
   # The mkdir above exits 0 against ANY volume, including one the container never mounts, so its
   # exit code is not evidence. Read the directory back from the volume by name.
@@ -69,7 +81,13 @@
   register: _loki_ruledir
   changed_when: false
   failed_when: false
-  when: loki_ruler_enabled | bool
+  # Runs under --check too: skipped, it registers empty stdout and the gate below fails every dry
+  # run. The throwaway container only reads the volume (`--rm`, `stat`); under --check it runs only
+  # when the volume already exists, so it cannot create one.
+  check_mode: false # guard-check: ignore CHECKMODEGATE-01 — `docker run --rm … stat` on an existing volume writes nothing
+  when:
+    - loki_ruler_enabled | bool
+    - not (ansible_check_mode and not (_loki_volume.exists | default(false)))
 
 - name: HARD GATE — the ruler's scratch path must NOT be its rules source
       # Checked rather than remembered. `rule_path` is the ruler's SCRATCH directory and Loki
@@ -112,7 +130,9 @@
     success_msg: >-
       Rule directory ready: {{ _loki_ruledir.stdout | default('') | trim }}
     quiet: true
-  when: loki_ruler_enabled | bool
+  when:
+    - loki_ruler_enabled | bool
+    - not (ansible_check_mode and not (_loki_volume.exists | default(false)))
 
 - name: Deploy Docker Stack
   community.docker.docker_compose_v2:
@@ -122,10 +142,16 @@
     recreate: auto
 
 - name: Restart docker stack
+  # Only when the PARSED config changed (config_changed.yml). deployment_config_changed alone is
+  # true for any byte difference, a reworded comment included, and Loki reads its config only at
+  # startup, so the restart is what applies a real change. A compose-file change is applied by
+  # the deploy above (`recreate: auto` recreates on a changed service definition).
   community.docker.docker_compose_v2:
     project_src: "{{ loki__config_dir }}"
     state: restarted
-  when: deployment_config_changed
+  when:
+    - deployment_config_changed | bool
+    - _loki_config_effective_change | bool
 
 # --- prove the ruler came up ---------------------------------------------------------------------
 # Loki reads its configuration AT STARTUP, so the config file being correct is not evidence the
@@ -150,6 +176,9 @@
       delay: 5
       changed_when: false
       failed_when: false
+      # A GET, so it runs under --check too: uri does not support check mode, and a skipped
+      # result carries no status for the gate below.
+      check_mode: false
 
     - name: HARD GATE — the ruler must be serving
       # An explicit assert AFTER the until: loop. A retry loop that exhausts its retries reports

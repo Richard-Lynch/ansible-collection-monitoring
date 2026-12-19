@@ -96,3 +96,87 @@
         mode: "0644"
       vars:
         alertmanager_bind_address: "192.0.2.10"
+
+    # --- the role's own validation (tasks/validate.yml), each malformed shape MUST fail ---------
+    # block/rescue, not ignore_errors: a failure inside an included role is not the include's own.
+    - name: Run the role's validation on each malformed route option
+      ansible.builtin.include_tasks: _expect_invalid.yml
+      loop:
+        - name: discard_null
+          discard: null
+          severity: []
+        - name: severity_null
+          discard: []
+          severity: null
+        - name: nested_discard_null
+          discard: []
+          severity:
+            - matchers: ['severity = "warning"']
+              discard_routes: null
+        - name: nested_discard_no_reason
+          discard: []
+          severity:
+            - matchers: ['severity = "warning"']
+              discard_routes:
+                - matchers: ['alert_proof = "true"']
+        - name: group_by_string
+          discard: []
+          severity:
+            - matchers: ['severity = "warning"']
+              group_by: alertname
+        - name: group_by_not_strings
+          discard: []
+          severity:
+            - matchers: ['severity = "warning"']
+              group_by: [1]
+        - name: group_by_empty
+          discard: []
+          severity:
+            - matchers: ['severity = "warning"']
+              group_by: []
+      loop_control:
+        loop_var: _case
+        label: "{{ _case.name }}"
+
+    # Near-miss: the shapes the hub actually uses must PASS, or the checks above prove nothing.
+    - name: The role's validation accepts well-formed routes
+      ansible.builtin.include_role:
+        name: service_alert_manager
+        tasks_from: validate
+      vars:
+        alertmanager_discard_routes:
+          - matchers: ['alertname =~ ".+FiringProof|.+CanFire"']
+            reason: firing proofs
+        alertmanager_severity_routes:
+          - matchers: ['alertname = "ServiceLogErrorRateHigh"']
+            group_by: [alertname]
+            group_wait: 2m
+            discard_routes:
+              - matchers: ['alert_proof = "true"']
+                reason: grouping proof
+          - matchers: ['severity = "warning"']
+            repeat_interval: 24h
+
+    - name: Hand the validation results to verify.yml
+      # set_fact does not cross molecule's converge/verify playbook boundary; a file does.
+      ansible.builtin.copy:
+        dest: "{{ render_dir }}/validation.json"
+        mode: "0644"
+        content: "{{ _invalid | default({}) | to_nice_json }}"
+
+# The DEFAULT render, from the role's own defaults and nothing else, pinned byte for byte by
+# golden/alertmanager.default.yml. A change to the template that alters the default config fails
+# here and has to update the golden file in the same change, where a reviewer sees it.
+- name: Converge — render the default config from the role's defaults only
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../../defaults/main.yml
+  vars:
+    render_dir: /tmp/molecule-am
+  tasks:
+    - name: Render alertmanager.yml with every option at its default
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../files/config/alertmanager.yml.j2"
+        dest: "{{ render_dir }}/alertmanager.default.yml"
+        mode: "0644"
