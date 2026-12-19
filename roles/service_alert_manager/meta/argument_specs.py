@@ -58,7 +58,12 @@ argument_specs = ArgumentSpecs(
                         "the discard routes. Each a dict of `matchers` (Alertmanager matcher strings,",
                         "ANDed) and optional `group_wait`, `group_interval`, `repeat_interval`; an",
                         "unset timing is inherited from the top-level route. For a per-severity",
-                        "repeat policy (warning re-sent once a day). Empty means none.",
+                        "repeat policy (warning re-sent once a day). Optional `group_by` (a list of",
+                        "label names) replaces the top-level grouping for that route only, so one",
+                        "cause across many services can be one notification. Optional",
+                        "`discard_routes` (a list of `matchers` + `reason`) adds children that are",
+                        "grouped and timed by that route but notify nobody, so a synthetic alert",
+                        "can prove the route's grouping without a mail. Empty means none.",
                     ],
                 ),
                 "alertmanager_network": OptionSpec(

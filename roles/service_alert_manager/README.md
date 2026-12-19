@@ -146,6 +146,36 @@ alertmanager_severity_routes:
     repeat_interval: 24h
 ```
 
+An entry may also set `group_by`, which replaces the top-level grouping for that
+route only. The top-level `group_by` includes `service_name`, so one cause that
+trips a per-service rule for eight services is eight notifications; a route
+grouped by `alertname` alone makes it one notification that lists every
+service. Put such a route BEFORE a broader one (for example the warning route
+above), since the first match wins. A sibling route inherits from the top level,
+not from the route before it, so set that route's own timing too.
+
+`discard_routes` (each `matchers` + `reason`) adds children to that route which
+are grouped and timed by it but go to the `discard` receiver. A synthetic alert
+that matches one is grouped exactly as a real alert on that route would be,
+which `/api/v2/alerts/groups` shows, and notifies nobody:
+
+```yaml
+alertmanager_severity_routes:
+  - matchers: ['alertname = "ServiceLogErrorRateHigh"']
+    group_by: [alertname]
+    group_wait: 2m
+    repeat_interval: 24h
+    discard_routes:
+      - matchers: ['alert_proof = "true"']
+        reason: synthetic grouping proof
+  - matchers: ['severity = "warning"']
+    group_wait: 5m
+    repeat_interval: 24h
+```
+
+An alert that a top-level `alertmanager_discard_routes` entry matches never
+reaches these routes, because the discard routes come first.
+
 ## Usage
 
 ```yaml

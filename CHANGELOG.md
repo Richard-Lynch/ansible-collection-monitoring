@@ -9,6 +9,12 @@ All notable changes to this collection are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the collection
 uses [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] — 2026-12-19
+
+### Added
+
+- `service_alert_manager`: an `alertmanager_severity_routes` entry may set `group_by`, which replaces the top-level grouping for that route only, so one cause across many services can be one notification. It may also set `discard_routes` (each `matchers` + `reason`): children grouped and timed by that route that go to the `discard` receiver, so a synthetic alert can prove the route's grouping without a notification. The `discard` receiver now also renders when only such a child uses it. A configuration without either key renders the same file as before.
+
 ## [1.2.0] — 2026-12-09
 
 ### Added

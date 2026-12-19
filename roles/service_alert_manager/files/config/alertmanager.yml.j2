@@ -36,10 +36,24 @@ route:
     # Notifies through apprise on its own timing (anything unset is inherited from the top level).
     - receiver: apprise
       matchers: {{ _s.matchers | to_json }}
+{% if _s.group_by is defined %}
+      # Its own grouping: alerts that differ only in a label left out here share one notification.
+      group_by: {{ _s.group_by | to_json }}
+{% endif %}
 {% for _k in ['group_wait', 'group_interval', 'repeat_interval'] if _s[_k] is defined %}
       {{ _k }}: {{ _s[_k] }}
 {% endfor %}
       continue: false
+{% if _s.discard_routes | default([]) | length > 0 %}
+      # Grouped and timed by THIS route, notify nobody: a proof of this route's grouping.
+      routes:
+{% for _d in _s.discard_routes %}
+        # Arrives, notifies nobody: {{ _d.reason }}
+        - receiver: discard
+          matchers: {{ _d.matchers | to_json }}
+          continue: false
+{% endfor %}
+{% endif %}
 {% endfor %}
 
 {% if alertmanager_inhibit_rules | length > 0 %}
@@ -76,7 +90,9 @@ receivers:
   # alertmanager_heartbeat_enabled + alertmanager_heartbeat_url to close that gap.
   - name: blackhole
 {% endif %}
-{% if alertmanager_discard_routes | length > 0 %}
+{% if (alertmanager_discard_routes | length > 0)
+      or (alertmanager_severity_routes | selectattr('discard_routes', 'defined')
+          | map(attribute='discard_routes') | flatten | length > 0) %}
   # No integrations: an alert routed here is held (visible in /api/v2/alerts with this receiver)
   # and never sent anywhere. Distinct from `blackhole`, which exists only for the Watchdog.
   - name: discard

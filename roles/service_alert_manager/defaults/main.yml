@@ -43,7 +43,9 @@ alertmanager_discard_routes: []
 # Child routes to the apprise receiver with their own group_wait / group_interval / repeat_interval
 # (each optional, inherited from the top-level route when unset), after the discard routes. A list
 # of {matchers: [<matcher strings, ANDed>], group_wait?, group_interval?, repeat_interval?}, e.g. a
-# warning re-sent once a day while critical keeps the top-level repeat. Empty = no such route.
+# warning re-sent once a day while critical keeps the top-level repeat. Optional per entry:
+# group_by (replaces the top-level grouping for that route only) and discard_routes (children
+# grouped by that route that notify nobody, for a synthetic proof). Empty = no such route.
 alertmanager_severity_routes: []
 
 # Grouping / repeat cadence.
