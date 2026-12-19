@@ -246,3 +246,60 @@
       ansible.builtin.file:
         path: "{{ _tmp }}"
         state: absent
+
+- name: Verify config_logs re-run and dry-run safety
+  hosts: localhost
+  gather_facts: false
+  vars:
+    _tmp: /tmp/molecule-config-logs-idem
+  tasks:
+    - name: Read what the converge recorded and what the stub formatter saw
+      ansible.builtin.set_fact:
+        _results: "{{ lookup('ansible.builtin.file', _tmp ~ '/results.json') | from_json }}"
+        _calls: "{{ lookup('ansible.builtin.file', _tmp ~ '/alloy-calls.log') | split('\n') | select | list }}"
+
+    - name: The validation really ran, through the stub on PATH
+      # Without this, a scenario whose validation was silently skipped would pass every other check.
+      ansible.builtin.assert:
+        that:
+          - _calls | select('search', 'config-logs-baseline-candidate') | list | length > 0
+          - _calls | select('search', 'config-logs-app-stack-candidate') | list | length > 0
+          - _calls | select('search', 'config-logs-broken-candidate') | list | length > 0
+        fail_msg: "alloy fmt was not called for every render: {{ _calls }}"
+
+    - name: Look for what must and must not be on disk
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - "{{ _tmp }}/alloy.d/logs_baseline.alloy"
+        - "{{ _tmp }}/alloy.d/logs_app-stack.alloy"
+        - "{{ _tmp }}/alloy.d/logs_broken.alloy"
+        - /tmp/config-logs-baseline-candidate.alloy
+        - /tmp/config-logs-app-stack-candidate.alloy
+        - /tmp/config-logs-broken-candidate.alloy
+      register: _st
+
+    - name: Installed drop-ins exist; the rejected one and every scratch copy do not
+      vars:
+        _exists: "{{ dict(_st.results | map(attribute='item') | zip(_st.results | map(attribute='stat.exists'))) }}"
+      ansible.builtin.assert:
+        that:
+          - _results.broken_failed
+          - _exists[_tmp ~ '/alloy.d/logs_baseline.alloy']
+          - _exists[_tmp ~ '/alloy.d/logs_app-stack.alloy']
+          - not _exists[_tmp ~ '/alloy.d/logs_broken.alloy']
+          - not _exists['/tmp/config-logs-baseline-candidate.alloy']
+          - not _exists['/tmp/config-logs-app-stack-candidate.alloy']
+          - not _exists['/tmp/config-logs-broken-candidate.alloy']
+        fail_msg: "unexpected files: {{ _exists }} (broken refused: {{ _results.broken_failed }})"
+
+    - name: The check run wrote nothing (the side effect's change is still there)
+      ansible.builtin.assert:
+        that:
+          - "'// changed by side_effect.yml' in lookup('ansible.builtin.file', _tmp ~ '/alloy.d/logs_baseline.alloy')"
+        fail_msg: "the --check run rewrote the baseline."
+
+    - name: Clean up
+      ansible.builtin.file:
+        path: "{{ _tmp }}"
+        state: absent

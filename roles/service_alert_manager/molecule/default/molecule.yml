@@ -4,6 +4,14 @@ driver: { name: default }
 platforms: [{ name: localhost }]
 provisioner:
   name: ansible
+  # Molecule runs from the scenario directory, so a project ansible.cfg roles_path does not
+  # resolve. Pointed at the roles directory so converge.yml can include_role the role's own
+  # validate entrypoint rather than a copy of its checks.
+  env:
+    ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/../"
+    # BOTH trees: the installed dependencies (collections.galaxy/) and the tree holding this
+    # role's own collection. Molecule does not inherit ansible.cfg.
+    ANSIBLE_COLLECTIONS_PATH: "${MOLECULE_PROJECT_DIRECTORY}/../../collections.galaxy:${MOLECULE_PROJECT_DIRECTORY}/../../../../.."
   inventory: { host_vars: { localhost: { ansible_connection: local } } }
   playbooks: { converge: converge.yml, verify: verify.yml }
 verifier: { name: ansible }

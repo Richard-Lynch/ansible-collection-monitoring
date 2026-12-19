@@ -1,0 +1,51 @@
+global:
+  resolve_timeout: 5m
+
+# Go templates that build every Apprise notification (subject, body, type) — see notification.tmpl.
+# The path is inside the DIRECTORY bind mount (docker-compose.yml.j2), so an edit is seen on reload.
+templates:
+  - /etc/alertmanager/config/*.tmpl
+
+route:
+  receiver: apprise
+  # One notification per alert type per affected thing. hostname/service_name are included because
+  # Loki log alerts carry no `instance`, so `[alertname, instance]` alone would put EVERY service's
+  # log-rate alert into one group; a label an alert lacks groups as empty, which is harmless.
+  group_by: ['alertname', 'instance', 'hostname', 'service_name']
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    # The Watchdog fires CONTINUOUSLY and must never reach a human — its absence is the signal, not
+    # its presence. It gets its own branch so it cannot be grouped with, or throttled behind, real
+    # alerts, and so its repeat_interval can be minutes rather than the 4h used for real alerts.
+    - receiver: blackhole
+      matchers:
+        - alertname = "Watchdog"
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 1m
+      continue: false
+
+
+receivers:
+  # Heartbeat not configured, so the Watchdog is discarded rather than paging anyone every
+  # 1m forever. NOTE this means there is currently NO external
+  # dead-man: silence from this stack is still indistinguishable from health. Set
+  # alertmanager_heartbeat_enabled + alertmanager_heartbeat_url to close that gap.
+  - name: blackhole
+  - name: apprise
+    # Apprise's /notify wants {title, body, type, format}. Alertmanager (>= 0.32) renders exactly that
+    # itself from notification.tmpl, so the notification is built from EVERY alert's labels and
+    # annotations, rather than Apprise's payload remapper, which can copy only one field into each
+    # of title/body (subject "firing", body = commonAnnotations.description) and so names neither
+    # the alert nor the affected service. Apprise then fans out to every URL in the
+    # <config-id> (HA/email/...).
+    webhook_configs:
+      - url: "http://apprise-api:8000/notify/alerts"
+        send_resolved: true
+        payload:
+          title: '{{ template "apprise.title" . }}'
+          body: '{{ template "apprise.body" . }}'
+          type: '{{ template "apprise.type" . }}'
+          format: "text"

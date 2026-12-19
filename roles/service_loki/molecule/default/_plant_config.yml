@@ -1,0 +1,28 @@
+---
+# One case: plant {{ _case }} as the deployed config (or none, for `missing`), then run the role's
+# real decision against it and record the answer.
+- name: Point the role at this case's config dir ({{ _case }})
+  ansible.builtin.set_fact:
+    loki__config_dir: "{{ render_dir }}/deployed-{{ _case }}"
+
+- name: Make the case's config dir ({{ _case }})
+  ansible.builtin.file:
+    path: "{{ loki__config_dir }}/config"
+    state: directory
+    mode: "0755"
+
+- name: Plant the deployed config ({{ _case }})
+  ansible.builtin.copy:
+    dest: "{{ loki__config_dir }}/config/loki-config.yml"
+    content: "{{ _plant[_case] }}"
+    mode: "0644"
+  when: _case != 'missing'
+
+- name: Run the role's restart decision ({{ _case }})
+  ansible.builtin.include_role:
+    name: service_loki
+    tasks_from: config_changed
+
+- name: Record the decision ({{ _case }})
+  ansible.builtin.set_fact:
+    _decisions: "{{ _decisions | default({}) | combine({_case: _loki_config_effective_change | bool}) }}"

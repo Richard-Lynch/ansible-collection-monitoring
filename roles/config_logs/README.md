@@ -95,6 +95,11 @@ runs again; the warning names the file.
   this owner's are present and `healthy`.
 - **The `until:` loop is followed by an explicit assert**, recomputed from the last response — a
   retry loop that exhausts its retries otherwise reports green on its own.
+- **Safe to run twice and to dry-run.** A converge that changes nothing reports `changed=0` (the
+  scratch copy's removal counts as a change only when a copy was already there), and under
+  `--check` the validation and the post-restart read-back are skipped, since nothing is rendered
+  or restarted. Both are proven by the `idempotence` molecule scenario, which runs the
+  validation through a stub formatter on `PATH`.
 - **Rejects a source with no `paths`**, which renders as valid config that ships nothing: the
   symptom is missing logs, indistinguishable from a quiet application.
 - **Rejects duplicate source names within an owner**, which would emit two components with the same

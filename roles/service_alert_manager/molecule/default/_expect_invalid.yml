@@ -1,0 +1,24 @@
+---
+# One malformed case: run the role's validate entrypoint and record whether it failed, and how.
+- name: Validate case {{ _case.name }}
+  block:
+    - name: Run the role's validation
+      ansible.builtin.include_role:
+        name: service_alert_manager
+        tasks_from: validate
+      vars:
+        alertmanager_discard_routes: "{{ _case.discard }}"
+        alertmanager_severity_routes: "{{ _case.severity }}"
+
+    - name: Record that the validation did NOT fire
+      ansible.builtin.set_fact:
+        _invalid: "{{ _invalid | default({}) | combine({_case.name: {'failed': false, 'msg': ''}}) }}"
+  rescue:
+    - name: Record that the validation fired, and its message
+      ansible.builtin.set_fact:
+        _invalid: >-
+          {{ _invalid | default({}) | combine({_case.name: {'failed': true,
+             'msg': ((ansible_failed_result.results | selectattr('failed', 'defined')
+                      | selectattr('failed') | map(attribute='msg') | first)
+                     if ansible_failed_result.results is defined
+                     else ansible_failed_result.msg) | default('') }}) }}

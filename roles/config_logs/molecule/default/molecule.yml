@@ -1,8 +1,9 @@
 # Offline scenario — renders the role's OWN template and asserts on the output.
 #
-# NO AGENT IS TOUCHED. config_logs_dir is a temp dir, config_logs_validate is false (alloy fmt is
-# not installed in CI), and nothing is restarted. The formatter check needs a host with Alloy —
-# see README.md (rc=0 on valid config, rc=1 on malformed).
+# NO AGENT IS TOUCHED. config_logs_dir is a temp dir and nothing is restarted. The first converge
+# play runs with config_logs_validate false; the second runs the validation through a stub
+# formatter on PATH (bin/alloy), since Alloy is not installed in CI. The real formatter's
+# behaviour (rc=0 on valid config, rc=1 on malformed) is in README.md.
 ---
 dependency:
   name: galaxy
@@ -20,16 +21,25 @@ provisioner:
     # role's own collection. Molecule does not inherit ansible.cfg, and a dev venv that bundles
     # the collections in site-packages would hide the omission.
     ANSIBLE_COLLECTIONS_PATH: "${MOLECULE_PROJECT_DIRECTORY}/../../collections.galaxy:${MOLECULE_PROJECT_DIRECTORY}/../../../../.."
+    # The stub formatter (bin/alloy) first, so `alloy fmt` resolves to it through PATH exactly as
+    # the role calls it. Only the second converge play turns validation on.
+    PATH: "${MOLECULE_SCENARIO_DIRECTORY}/bin:${PATH}"
   inventory:
     host_vars:
       localhost:
         ansible_connection: local
   playbooks:
     converge: converge.yml
+    side_effect: side_effect.yml
     verify: verify.yml
 verifier:
   name: ansible
 scenario:
-  # No idempotence step: converge deliberately provokes the role's guards and catches them with
-  # block/rescue, so a second converge re-raises by design.
-  test_sequence: [syntax, converge, verify]
+  # idempotence: a second converge must report changed=0. The guard cases re-raise and are rescued
+  # again, which changes nothing; the tasks that install-then-undo on every run are tagged
+  # molecule-idempotence-notest. The scratch-copy removal used to report `changed` on every run,
+  # so no play using this role could reach changed=0.
+  # side_effect + check: with the installed baseline changed, a --check converge must exit 0. (The
+  # post-restart read-back that failed dry runs needs a real agent and systemd, so it is proven on
+  # a host, not here.)
+  test_sequence: [syntax, converge, idempotence, side_effect, check, verify]

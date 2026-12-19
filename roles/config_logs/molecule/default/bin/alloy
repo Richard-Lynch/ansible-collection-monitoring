@@ -1,0 +1,9 @@
+#!/bin/sh
+# Stand-in for `alloy fmt FILE`, so the role's validation path runs where Alloy is not installed.
+# Accepts any file except one carrying MALFORMED_FOR_TEST (rc=1, like a real syntax error), and
+# records every call, so verify.yml can prove the validation ran rather than being skipped.
+set -eu
+[ "${1:-}" = fmt ] || { echo "stub alloy: only fmt is supported" >&2; exit 2; }
+echo "$2" >> /tmp/molecule-config-logs-idem/alloy-calls.log
+if grep -q MALFORMED_FOR_TEST "$2"; then echo "stub alloy: syntax error" >&2; exit 1; fi
+cat "$2"

@@ -9,6 +9,23 @@ All notable changes to this collection are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the collection
 uses [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] — 2026-12-19
+
+### Fixed
+
+- `config_logs`: a converge that changes nothing now reports `changed=0`. Removing the validation's scratch copy counts as a change only when a copy was already there before the run, so plays using the role can be re-run to `changed=0`.
+- `config_logs`: `--check` no longer fails on a host whose baseline or drop-in would change. The post-restart read-back is skipped under `--check` (nothing was restarted), and so is the validation, which under `--check` reported "accepted" without running `alloy fmt`. A real apply runs both, as before.
+- `service_alloy` (binary install): the installed-version probe and the final version read-back are pure reads and now run under `--check`, so a dry run of an image-based host succeeds. When an install would happen, `--check` reports it as a change instead of failing on the staging steps.
+- `service_loki`: the ruler tenant-directory read and the ruler probe run under `--check`, so `--check` on an unchanged host exits 0.
+- `service_loki`: Loki restarts only when its parsed config changes (`tasks/config_changed.yml`). A byte-only difference, such as a reworded comment, no longer restarts it; a changed value or a first install still does. A compose-file change is still applied by the deploy.
+- `service_alert_manager`: the subject and the notification type of a group that mixes firing and resolved alerts are taken from the first FIRING alert, not from the first alert, which can be a resolved one. A group of several alerts says `(N firing, M resolved)` instead of `(+ more: N alerts)`.
+
+### Added
+
+- `service_alert_manager`: route options are validated before anything is rendered (`tasks/validate.yml`). `alertmanager_discard_routes`, `alertmanager_severity_routes` and each entry's `discard_routes` must be lists of mappings with `matchers` (and a `reason` for a discard route), and a `group_by` must be a non-empty list of label names. `discard_routes: null` used to fail with an opaque template error, and `group_by: alertname` rendered a config Alertmanager refuses.
+- `service_alert_manager`: a pre-flight renders the subject and type of a mixed firing/resolved group (`files/preflight/mixed-group.json`) with the target image and fails the play unless they name the firing alert.
+- Molecule: `config_logs` `idempotence` scenario (second converge `changed=0`, `--check` on a changed baseline exits 0, validation through a stub formatter); `service_loki` cases for the restart decision; `service_alert_manager` cases for each malformed route option and a golden file of the default `alertmanager.yml` render.
+
 ## [1.4.0] — 2026-12-19
 
 ### Security

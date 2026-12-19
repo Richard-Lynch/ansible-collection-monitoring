@@ -80,3 +80,50 @@
     - name: Restore the ruler fact
       ansible.builtin.set_fact:
         loki_ruler_enabled: true
+
+    # --- the restart decision (tasks/config_changed.yml) -----------------------------------------
+    # Loki restarts only when its PARSED config changes. Each case plants a "deployed" config and
+    # runs the role's own decision against this render: a comment-only difference must NOT count,
+    # a changed value and a missing file (first install) must.
+    - name: Read the render back as the baseline for the planted configs
+      ansible.builtin.slurp:
+        src: "{{ render_dir }}/config/loki-config.yml"
+      register: _rendered
+
+    - name: Build the planted configs
+      ansible.builtin.set_fact:
+        _plant:
+          # Every comment line dropped and a new one appended: the bytes differ, the YAML does not.
+          # Appended rather than prepended, so no newline has to be written into the plant.
+          # Double-quoted scalars: only that YAML style turns `\\s` into the `\s` the regex needs.
+          comment_only: "{{ (_rendered.content | b64decode | regex_replace('(?m)^[ \\t]*#.*\\n', '')) ~ '# a reworded comment' }}"
+          value_changed: "{{ _rendered.content | b64decode | regex_replace('(?m)^(\\s*retention_period:).*$', '\\1 1h') }}"
+
+    - name: The planted configs differ from the render in the way each case claims
+      # Without this, a regex that matched nothing would make every case identical to the render
+      # and "no change" would pass for the wrong reason.
+      ansible.builtin.assert:
+        that:
+          - _plant.comment_only != (_rendered.content | b64decode)
+          - (_plant.comment_only | from_yaml) == (_rendered.content | b64decode | from_yaml)
+          - "'retention_period: 1h' in _plant.value_changed"
+          - (_plant.value_changed | from_yaml) != (_rendered.content | b64decode | from_yaml)
+
+    - name: Plant each case's deployed config
+      ansible.builtin.include_tasks: _plant_config.yml
+      loop: [comment_only, value_changed, missing]
+      loop_control:
+        loop_var: _case
+
+    - name: Hand the decisions to verify.yml
+      ansible.builtin.copy:
+        dest: "{{ render_dir }}/decisions.json"
+        mode: "0644"
+        content: "{{ _decisions | to_nice_json }}"
+
+    - name: Put the role's own config dir fact back
+      ansible.builtin.include_role:
+        name: service_loki
+        tasks_from: setup_vars
+        public: true
+

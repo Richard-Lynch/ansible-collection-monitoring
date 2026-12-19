@@ -2,6 +2,9 @@
 - name: Setup vars
   ansible.builtin.include_tasks: setup_vars.yml
 
+- name: Decide whether the effective config changes (parsed, so a comment does not restart Loki)
+  ansible.builtin.include_tasks: config_changed.yml
+
 - name: Deploy config
   ansible.builtin.include_role:
     name: richard_lynch.common.deployment_config
@@ -69,6 +72,9 @@
   register: _loki_ruledir
   changed_when: false
   failed_when: false
+  # Runs under --check too: skipped, it registers no rc and the gate below fails every dry run.
+  # The throwaway container only reads the volume (`--rm`, `stat`).
+  check_mode: false # guard-check: ignore CHECKMODEGATE-01 — `docker run --rm … stat` reads the volume and writes nothing
   when: loki_ruler_enabled | bool
 
 - name: HARD GATE — the ruler's scratch path must NOT be its rules source
@@ -122,10 +128,16 @@
     recreate: auto
 
 - name: Restart docker stack
+  # Only when the PARSED config changed (config_changed.yml). deployment_config_changed alone is
+  # true for any byte difference, a reworded comment included, and Loki reads its config only at
+  # startup, so the restart is what applies a real change. A compose-file change is applied by
+  # the deploy above (`recreate: auto` recreates on a changed service definition).
   community.docker.docker_compose_v2:
     project_src: "{{ loki__config_dir }}"
     state: restarted
-  when: deployment_config_changed
+  when:
+    - deployment_config_changed | bool
+    - _loki_config_effective_change | bool
 
 # --- prove the ruler came up ---------------------------------------------------------------------
 # Loki reads its configuration AT STARTUP, so the config file being correct is not evidence the
@@ -150,6 +162,9 @@
       delay: 5
       changed_when: false
       failed_when: false
+      # A GET, so it runs under --check too: uri does not support check mode, and skipped it
+      # registers no status for the gate below.
+      check_mode: false
 
     - name: HARD GATE — the ruler must be serving
       # An explicit assert AFTER the until: loop. A retry loop that exhausts its retries reports
