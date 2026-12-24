@@ -93,11 +93,11 @@ def parse_duration(value) -> float:
     total, pos = 0.0, 0
     for m in _DUR_RE.finditer(text):
         if m.start() != pos:
-            raise ValueError(f"unparseable duration {value!r}")
+            raise ValueError(f"unparsable duration {value!r}")
         total += float(m.group(1)) * _DUR_UNITS[m.group(2)]
         pos = m.end()
     if pos != len(text):
-        raise ValueError(f"unparseable duration {value!r}")
+        raise ValueError(f"unparsable duration {value!r}")
     return total
 
 
@@ -111,7 +111,7 @@ def parse_size(value) -> int:
         return int(value)
     m = _SIZE_RE.match(str(value).strip())
     if not m:
-        raise ValueError(f"unparseable size {value!r}")
+        raise ValueError(f"unparsable size {value!r}")
     unit = m.group(2).lower()[:1]
     return int(float(m.group(1)) * _SIZE_MULT[unit])
 
@@ -191,7 +191,7 @@ def loki_query_range(base, query, start_ns, end_ns, limit, direction):
     try:
         doc = json.loads(body)
     except ValueError as e:
-        raise LokiError(f"query_range {query} -> unparseable reply: {body[:300]}") from e
+        raise LokiError(f"query_range {query} -> unparsable reply: {body[:300]}") from e
     if doc.get("status") != "success":
         raise LokiError(f"query_range {query} -> status {doc.get('status')}: {body[:300]}")
     return doc["data"]["result"]
@@ -288,7 +288,7 @@ def parse_ts(text: str, fmt: str, tz, ref_s: float) -> float:
         return float(text) / 1000.0
     if "%Y" not in fmt and "%y" not in fmt:
         # YEAR-LESS formats (Chromium's [MMDD/HHMMSS.us:...]). strptime would default to 1900
-        # (outside every window, and 29 Feb unparseable). The year comes from `ref_s` — the
+        # (outside every window, and 29 Feb unparsable). The year comes from `ref_s` — the
         # FILE'S MTIME, not now: no line can be newer than the last write to its file, so a stale
         # file last touched in October 2025 dates its "1016/..." lines to 2025 instead of
         # silently landing them in this week's window. Step back a year if the guess is more than
@@ -662,7 +662,7 @@ def pending_deletes(cfg) -> list:
     try:
         reqs = json.loads(body) or []
     except ValueError as e:
-        raise LokiError(f"GET /loki/api/v1/delete -> unparseable: {body[:300]}") from e
+        raise LokiError(f"GET /loki/api/v1/delete -> unparsable: {body[:300]}") from e
 
     def _s(v):
         v = float(v)
@@ -816,7 +816,7 @@ def verify_all(cfg, report, pending, tz, start_ns):
     queryable until its chunk flushes, ~chunk_idle_period (30m) after the stream goes quiet.
     An immediate read-back would therefore fail a correct push, so
     "missing" is re-read until `verify_wait` runs out. "Extra" is never retried: a duplicate or a
-    mis-dated line does not go away by waiting.
+    misdated line does not go away by waiting.
     """
     wait = parse_duration(cfg.get("verify_wait", "0s"))
     interval = max(parse_duration(cfg.get("verify_interval", "60s")), 1.0)

@@ -11,7 +11,7 @@ network with a host port for a reverse proxy to front.
   renders `services`, `settings` and `bookmarks` on the controller and refuses
   to deploy when
   - a file does not parse to the shape homepage expects (the usual cause is a
-    mis-indented `{% if %}` guard — every substring check would still pass);
+    misindented `{% if %}` guard — every substring check would still pass);
   - a `services.yaml` section has no matching `settings.yaml` `layout:` entry
     (homepage renders it unstyled and out of order, which looks like a broken
     page rather than a config error) — checked only when a layout is declared;

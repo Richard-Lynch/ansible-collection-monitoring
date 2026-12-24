@@ -45,7 +45,7 @@ argument_specs = ArgumentSpecs(
                     required=False,
                     description=[
                         "Child routes whose alerts reach Alertmanager but notify NOBODY, each a dict",
-                        "of `matchers` (Alertmanager matcher strings, ANDed) and `reason`. For",
+                        "of `matchers` (Alertmanager matcher strings, joined with AND) and `reason`. For",
                         "alerts that exist to prove delivery (firing proofs). Empty means none.",
                     ],
                 ),
@@ -56,7 +56,7 @@ argument_specs = ArgumentSpecs(
                     description=[
                         "Child routes to the apprise receiver with their own timing, placed after",
                         "the discard routes. Each a dict of `matchers` (Alertmanager matcher strings,",
-                        "ANDed) and optional `group_wait`, `group_interval`, `repeat_interval`; an",
+                        "joined with AND) and optional `group_wait`, `group_interval`, `repeat_interval`; an",
                         "unset timing is inherited from the top-level route. For a per-severity",
                         "repeat policy (warning re-sent once a day). Optional `group_by` (a list of",
                         "label names) replaces the top-level grouping for that route only, so one",

@@ -3,6 +3,7 @@
   ansible.builtin.file:
     path: "{{ alloy_config_dir }}"
     state: directory
+    mode: "0755"
 
 - name: Ensure the textfile collector directory exists
   # The unix exporter's textfile collector is enabled unconditionally in metrics_system.alloy.j2,
@@ -25,6 +26,7 @@
   ansible.builtin.template:
     src: "{{ config_file }}"
     dest: "{{ alloy_config_dir }}/{{ config_file | regex_replace('.j2$', '') }}"
+    mode: "0644"
   vars:
     config: "{{ alloy_config }}"
   # LOG SOURCES ARE NOT HERE. logs_journal / logs_system / logs_docker belong to config_logs

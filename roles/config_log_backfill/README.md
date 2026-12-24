@@ -160,7 +160,7 @@ and absent from an immediate query.
 
 So the post-push verify **polls**: it re-reads until every expected line is
 present, up to `config_log_backfill_verify_wait` (default 45m). Only "missing"
-is retried; an **extra** entry (a duplicate, a mis-dated line) fails
+is retried; an **extra** entry (a duplicate, a misdated line) fails
 immediately. The same delay means a re-run **within ~30 minutes of a push**
 cannot see the watermark for older lines; it then fails LOUDLY
 (`entry too far behind`, because the unflushed stream still holds the newer

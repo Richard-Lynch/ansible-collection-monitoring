@@ -57,7 +57,7 @@
         quiet: true
 
     - name: Every sample line must be well formed
-      # Catches an unquoted label value or a missing value — both of which make the line unparseable
+      # Catches an unquoted label value or a missing value — both of which make the line unparsable
       # while the file still looks plausible to a human.
       vars:
         _samples: >-

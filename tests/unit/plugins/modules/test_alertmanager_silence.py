@@ -196,7 +196,7 @@ def test_token_never_in_output(alertmanager, run_module, good_token):
     assert "tok-wrong-value" not in json.dumps(r)
 
 
-def test_unparseable_listing_is_a_failure_not_absent(alertmanager, run_module):
+def test_unparsable_listing_is_a_failure_not_absent(alertmanager, run_module):
     alertmanager.am.fail_next = (200, "plain text, not json")
     kind, r = run_module(alertmanager_silence.main, _args(alertmanager))
     assert kind == "fail", r

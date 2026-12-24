@@ -33,6 +33,7 @@
     url: "https://github.com/prometheus/node_exporter/releases/download/v{{ node_exporter_version }}/node_exporter-{{ node_exporter_version }}.linux-{{ node_exporter_arch
       }}.tar.gz"
     dest: /tmp/node_exporter.tar.gz
+    mode: "0644"
 
 - name: Extract node_exporter
   ansible.builtin.unarchive:
