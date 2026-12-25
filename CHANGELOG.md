@@ -9,6 +9,14 @@ All notable changes to this collection are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the collection
 uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- `service_alloy`: the config directory's mode is now set to `0755` and the config files' to `0644`; before, they kept whatever the umask or an earlier run gave them. A host whose config files have another mode reports a change and restarts Alloy once on the first converge; others are unchanged.
+- `service_node_exporter`: the downloaded archive in `/tmp` is written with mode `0644`. Nothing restarts because of it.
+- `config_log_backfill`: error messages spell "unparsable" without the extra "e". The script runs only during a play, so nothing restarts.
+
 ## [1.5.0] — 2026-12-19
 
 ### Fixed
