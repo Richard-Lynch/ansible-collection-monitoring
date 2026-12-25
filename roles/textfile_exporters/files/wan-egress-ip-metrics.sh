@@ -86,7 +86,7 @@ fi
 
 # Validate rather than trust: a captive portal or an error page would otherwise be exported as if it
 # were an address, and the label would carry HTML into Prometheus.
-if ! printf '%s' "$ip" | grep -qE '^([0-9]{1,3}\.){3}[0-9]{1,3}$'; then
+if ! [[ "$ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
     ip=""
 fi
 
