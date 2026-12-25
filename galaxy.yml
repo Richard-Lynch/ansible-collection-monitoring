@@ -22,10 +22,10 @@ tags:
 dependencies:
   community.docker: ">=4.0.0"
   richard_lynch.common: ">=1.1.1,<2.0.0"
-repository: https://github.com/Richard-Lynch/ansible-collection-monitoring
-documentation: https://github.com/Richard-Lynch/ansible-collection-monitoring/blob/main/README.md
-homepage: https://github.com/Richard-Lynch/ansible-collection-monitoring
-issues: https://github.com/Richard-Lynch/ansible-collection-monitoring/issues
+repository: https://github.com/code-is-magic/ansible-collection-monitoring
+documentation: https://github.com/code-is-magic/ansible-collection-monitoring/blob/main/README.md
+homepage: https://github.com/code-is-magic/ansible-collection-monitoring
+issues: https://github.com/code-is-magic/ansible-collection-monitoring/issues
 build_ignore:
   # Local and secret files a checkout often holds, by common name. A name not listed is packed,
   # so build from a fresh clone (README.md).
