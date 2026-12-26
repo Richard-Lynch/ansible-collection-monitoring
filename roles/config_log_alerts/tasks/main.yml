@@ -173,7 +173,7 @@
       block:
         - name: Extract the stream selector (plus any line filters) from each expression
           # Done as its own step so the probe query is VISIBLE in the transcript. Building it
-          # inline inside the uri url made a malformed probe present as an unparseable response,
+          # inline inside the uri url made a malformed probe present as an unparsable response,
           # i.e. as "this selector matches nothing" — the exact misread this check exists to stop.
           #
           # The pattern takes everything from the opening brace through the closing brace, plus any

@@ -1,7 +1,7 @@
 ---
 # Validate the dashboard config BEFORE anything is deployed: render each file on the controller and
 # parse it. Every check here fails on a config homepage would render wrongly without an error — a
-# mis-indented Jinja guard, a section with no layout entry, a card with no link — so a deploy that
+# misindented Jinja guard, a section with no layout entry, a card with no link — so a deploy that
 # passes them cannot ship a silently broken page. Entered directly by the molecule scenario.
 
 - name: Locate the config templates to validate
@@ -39,7 +39,7 @@
       - _homepage_bookmarks is sequence
     fail_msg: >-
       A rendered homepage config is not the expected YAML shape (services and bookmarks: a list;
-      settings: a mapping) — the usual cause is a mis-indented {% raw %}{% if %}{% endraw %} guard.
+      settings: a mapping) — the usual cause is a misindented {% raw %}{% if %}{% endraw %} guard.
     quiet: true
 
 - name: Flatten every service card

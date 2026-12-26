@@ -126,7 +126,7 @@ port).
 
 ### Alerts that must arrive but never notify (`alertmanager_discard_routes`)
 
-Each entry (`matchers`, ANDed, plus a `reason`) becomes a child route, ahead of
+Each entry (`matchers`, joined with AND, plus a `reason`) becomes a child route, ahead of
 the catch-all, to a `discard` receiver with no integrations. A matching alert is
 still held by Alertmanager and listed by `GET /api/v2/alerts`, so a play that
 proves delivery by reading that endpoint keeps working; it just notifies nobody
@@ -136,7 +136,7 @@ is named after; the molecule scenario asserts both directions.
 
 ### Per-severity timing (`alertmanager_severity_routes`)
 
-Each entry (`matchers`, ANDed, plus any of `group_wait`, `group_interval`,
+Each entry (`matchers`, joined with AND, plus any of `group_wait`, `group_interval`,
 `repeat_interval`) becomes a child route to the `apprise` receiver, after the
 discard routes, so a firing proof is still discarded first. A timing the entry
 leaves out is inherited from the top-level route. For example, a warning re-sent
